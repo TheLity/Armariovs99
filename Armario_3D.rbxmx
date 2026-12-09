@@ -1,0 +1,364 @@
+<?xml version='1.0' encoding='utf-8'?>
+<roblox version="4">
+  <Item class="Model" referent="RBX55c149f598174536">
+    <Properties>
+      <string name="Name">ArmarioSystem</string>
+    </Properties>
+    <Item class="ModuleScript" referent="RBXda6b4128469f4196">
+      <Properties>
+        <string name="Name">Config</string>
+        <ProtectedString name="Source">--====================================================
+-- CONFIGURACAO DO ARMARIO - EDITE OS IDS AQUI
+--====================================================
+-- Coloque os IDs dos itens nos campos Id.
+-- CABECA = acessorios de cabeca (chapeus etc.)
+-- SUPERIOR = camisa/classic shirt
+-- INFERIOR = calca/classic pants
+-- Exemplo de formato: {Name = "Camisa preta", Id = 123456789}
+
+local Config = {}
+Config.Categories = {
+    CABECA = {
+        Title = "CABEÇA",
+        Items = {
+            -- {Name = "Chapéu", Id = 123456789},
+        }
+    },
+    SUPERIOR = {
+        Title = "SUPERIOR",
+        Items = {
+            -- {Name = "Camisa", Id = 123456789},
+        }
+    },
+    INFERIOR = {
+        Title = "INFERIOR",
+        Items = {
+            -- {Name = "Calça", Id = 123456789},
+        }
+    }
+}
+return Config
+</ProtectedString>
+      </Properties>
+    </Item>
+    <Item class="Script" referent="RBXd98d8e23650a4abd">
+      <Properties>
+        <string name="Name">ArmarioServer</string>
+        <ProtectedString name="Source">-- ARMARIO 3D - SCRIPT DO SERVIDOR
+-- Compatibilidade: sintaxe Lua tradicional / Luau legado.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local system = script.Parent
+local configModule = system:WaitForChild("Config")
+local Config = require(configModule)
+
+local remote = system:FindFirstChild("ArmarioRemote")
+if not remote then
+    remote = Instance.new("RemoteEvent")
+    remote.Name = "ArmarioRemote"
+    remote.Parent = system
+end
+
+local originalDescriptions = {}
+local function saveOriginal(player, character)
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+    if humanoid then
+        local ok, description = pcall(function()
+            return humanoid:GetAppliedDescription()
+        end)
+        if ok and description then
+            originalDescriptions[player.UserId] = description:Clone()
+        end
+    end
+end
+
+local function setupPlayer(player)
+    player.CharacterAdded:Connect(function(character)
+        wait(1)
+        saveOriginal(player, character)
+        local playerGui = player:WaitForChild("PlayerGui")
+        local guiTemplate = system:WaitForChild("ArmarioGui")
+        local oldGui = playerGui:FindFirstChild("ArmarioGui")
+        if oldGui then
+            oldGui:Destroy()
+        end
+        local gui = guiTemplate:Clone()
+        gui.Parent = playerGui
+    end)
+    if player.Character then
+        wait(1)
+        saveOriginal(player, player.Character)
+        local playerGui = player:WaitForChild("PlayerGui")
+        if not playerGui:FindFirstChild("ArmarioGui") then
+            local gui = system:WaitForChild("ArmarioGui"):Clone()
+            gui.Parent = playerGui
+        end
+    end
+end
+
+Players.PlayerAdded:Connect(setupPlayer)
+for _, player in pairs(Players:GetPlayers()) do
+    setupPlayer(player)
+end
+
+local function findItem(category, index)
+    local categoryData = Config.Categories[category]
+    if not categoryData or type(index) ~= "number" then
+        return nil
+    end
+    index = math.floor(index)
+    if index &lt; 1 or index &gt; #categoryData.Items then
+        return nil
+    end
+    return categoryData.Items[index]
+end
+
+remote.OnServerEvent:Connect(function(player, action, category, index)
+    if action ~= "EQUIP" and action ~= "RESET" then
+        return
+    end
+    local character = player.Character
+    if not character then return end
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+    if not humanoid then return end
+
+    if action == "RESET" then
+        local original = originalDescriptions[player.UserId]
+        if original then
+            pcall(function()
+                humanoid:ApplyDescription(original:Clone())
+            end)
+        end
+        return
+    end
+
+    local item = findItem(category, index)
+    if not item or type(item.Id) ~= "number" or item.Id &lt;= 0 then
+        return
+    end
+    local ok, description = pcall(function()
+        return humanoid:GetAppliedDescription()
+    end)
+    if not ok or not description then return end
+
+    if category == "CABECA" then
+        description.HatAccessory = tostring(item.Id)
+    elseif category == "SUPERIOR" then
+        description.Shirt = item.Id
+    elseif category == "INFERIOR" then
+        description.Pants = item.Id
+    else
+        return
+    end
+    pcall(function()
+        humanoid:ApplyDescription(description)
+    end)
+end)
+
+Players.PlayerRemoving:Connect(function(player)
+    originalDescriptions[player.UserId] = nil
+end)
+</ProtectedString>
+      </Properties>
+    </Item>
+    <Item class="ScreenGui" referent="RBXa12a596105c24282">
+      <Properties>
+        <string name="Name">ArmarioGui</string>
+        <bool name="ResetOnSpawn">false</bool>
+        <bool name="IgnoreGuiInset">true</bool>
+      </Properties>
+      <Item class="LocalScript" referent="RBXc19aebb3075e469d">
+        <Properties>
+          <string name="Name">ArmarioClient</string>
+          <ProtectedString name="Source">-- ARMARIO 3D - INTERFACE DO JOGADOR
+-- Sintaxe Lua tradicional / Luau legado.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+local player = Players.LocalPlayer
+local gui = script.Parent
+local system = workspace:WaitForChild("ArmarioSystem")
+local remote = system:WaitForChild("ArmarioRemote")
+local Config = require(system:WaitForChild("Config"))
+
+local currentCategory = nil
+local previewModel = nil
+local previewCamera = nil
+local opened = false
+
+local function make(className, properties, parent)
+    local object = Instance.new(className)
+    for key, value in pairs(properties) do
+        object[key] = value
+    end
+    object.Parent = parent
+    return object
+end
+
+local function corner(parent, radius)
+    make("UICorner", {CornerRadius = UDim.new(0, radius)}, parent)
+end
+local function stroke(parent, transparency)
+    make("UIStroke", {Color = Color3.fromRGB(255,255,255), Thickness = 1.4, Transparency = transparency or 0.22}, parent)
+end
+
+-- Tela e painel principal
+ gui.ResetOnSpawn = false
+ gui.IgnoreGuiInset = true
+ gui.Enabled = true
+local root = make("Frame", {Name="Root", Size=UDim2.new(1,0,1,0), BackgroundTransparency=1, Visible=false}, gui)
+local shade = make("Frame", {Name="Shade", Size=UDim2.new(1,0,1,0), BackgroundColor3=Color3.fromRGB(20,25,35), BackgroundTransparency=0.76, BorderSizePixel=0}, root)
+local main = make("Frame", {Name="Main", AnchorPoint=Vector2.new(0.5,0.5), Position=UDim2.new(0.5,0,0.53,0), Size=UDim2.new(0.82,0,0.78,0), BackgroundTransparency=1}, root)
+
+local viewport = make("ViewportFrame", {Name="AvatarPreview", Position=UDim2.new(0.36,0,0.02,0), Size=UDim2.new(0.62,0,0.96,0), BackgroundTransparency=1, BorderSizePixel=0, LightColor=Color3.fromRGB(255,255,255), Ambient=Color3.fromRGB(190,198,215)}, main)
+local world = Instance.new("WorldModel")
+world.Parent = viewport
+previewCamera = Instance.new("Camera")
+previewCamera.FieldOfView = 35
+previewCamera.Parent = viewport
+viewport.CurrentCamera = previewCamera
+
+local function updatePreview()
+    if previewModel then previewModel:Destroy() previewModel = nil end
+    local character = player.Character
+    if not character then return end
+    character.Archivable = true
+    local clone = character:Clone()
+    for _, obj in pairs(clone:GetDescendants()) do
+        if obj:IsA("Script") or obj:IsA("LocalScript") then obj:Destroy() end
+    end
+    clone.Name = "PreviewCharacter"
+    clone.Parent = world
+    previewModel = clone
+    local humanoid = clone:FindFirstChildOfClass("Humanoid")
+    if humanoid then
+        pcall(function() humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None end)
+    end
+    local rootPart = clone:FindFirstChild("HumanoidRootPart")
+    if rootPart then
+        clone:MoveTo(Vector3.new(0,0,0))
+        previewCamera.CFrame = CFrame.new(Vector3.new(0,2.1,8.5), Vector3.new(0,2.1,0))
+    end
+end
+
+-- Cartoes de categorias no estilo da referencia
+local categoryPanel = make("Frame", {Name="CategoryPanel", Position=UDim2.new(0.015,0,0.08,0), Size=UDim2.new(0.31,0,0.82,0), BackgroundTransparency=1}, main)
+local function categoryCard(category, title, symbol, y)
+    local card = make("TextButton", {Name=category, Position=UDim2.new(0,0,y,0), Size=UDim2.new(1,0,0.29,0), BackgroundColor3=Color3.fromRGB(225,230,240), BackgroundTransparency=0.78, BorderSizePixel=0, Text="", AutoButtonColor=true}, categoryPanel)
+    corner(card, 7)
+    stroke(card, 0.18)
+    make("TextLabel", {BackgroundTransparency=1, Position=UDim2.new(0,0,0.08,0), Size=UDim2.new(1,0,0.27,0), Font=Enum.Font.GothamBold, Text=title, TextColor3=Color3.new(1,1,1), TextScaled=true}, card)
+    make("TextLabel", {BackgroundTransparency=1, Position=UDim2.new(0.1,0,0.36,0), Size=UDim2.new(0.8,0,0.53,0), Font=Enum.Font.Gotham, Text=symbol, TextColor3=Color3.new(1,1,1), TextScaled=true}, card)
+    return card
+end
+local headCard = categoryCard("CABECA", "CABEÇA", "◒", 0.00)
+local topCard = categoryCard("SUPERIOR", "SUPERIOR", "▣", 0.355)
+local legsCard = categoryCard("INFERIOR", "INFERIOR", "♜", 0.71)
+
+-- Lista de itens aparece quando uma categoria e selecionada
+local itemsPanel = make("Frame", {Name="ItemsPanel", Position=UDim2.new(0.015,0,0.08,0), Size=UDim2.new(0.31,0,0.82,0), BackgroundColor3=Color3.fromRGB(220,226,238), BackgroundTransparency=0.83, BorderSizePixel=0, Visible=false}, main)
+corner(itemsPanel, 8)
+stroke(itemsPanel, 0.22)
+local itemTitle = make("TextLabel", {Name="ItemTitle", Position=UDim2.new(0.05,0,0.02,0), Size=UDim2.new(0.9,0,0.12,0), BackgroundTransparency=1, Font=Enum.Font.GothamBold, Text="ITENS", TextColor3=Color3.new(1,1,1), TextScaled=true}, itemsPanel)
+local backButton = make("TextButton", {Name="Back", Position=UDim2.new(0.04,0,0.86,0), Size=UDim2.new(0.92,0,0.11,0), BackgroundColor3=Color3.fromRGB(255,255,255), BackgroundTransparency=0.82, BorderSizePixel=0, Font=Enum.Font.GothamBold, Text="VOLTAR", TextColor3=Color3.new(1,1,1), TextScaled=true}, itemsPanel)
+corner(backButton, 6)
+local itemScroll = make("ScrollingFrame", {Name="ItemScroll", Position=UDim2.new(0.04,0,0.16,0), Size=UDim2.new(0.92,0,0.67,0), BackgroundTransparency=1, BorderSizePixel=0, ScrollBarThickness=3, CanvasSize=UDim2.new(0,0,0,0)}, itemsPanel)
+local itemLayout = make("UIListLayout", {Padding=UDim.new(0,7), SortOrder=Enum.SortOrder.LayoutOrder}, itemScroll)
+
+local function clearItems()
+    for _, child in pairs(itemScroll:GetChildren()) do
+        if child:IsA("TextButton") or child:IsA("TextLabel") then child:Destroy() end
+    end
+end
+local function showCategory(category)
+    currentCategory = category
+    categoryPanel.Visible = false
+    itemsPanel.Visible = true
+    local data = Config.Categories[category]
+    itemTitle.Text = data and data.Title or "ITENS"
+    clearItems()
+    local count = 0
+    if data then
+        for index, item in ipairs(data.Items) do
+            if type(item.Id) == "number" and item.Id &gt; 0 then
+                count = count + 1
+                local button = make("TextButton", {Name="Item"..tostring(index), Size=UDim2.new(1,-5,0,48), BackgroundColor3=Color3.fromRGB(255,255,255), BackgroundTransparency=0.78, BorderSizePixel=0, Font=Enum.Font.GothamSemibold, Text=tostring(item.Name or ("ITEM "..index)), TextColor3=Color3.new(1,1,1), TextScaled=true, LayoutOrder=index}, itemScroll)
+                corner(button, 6)
+                stroke(button, 0.45)
+                button.MouseButton1Click:Connect(function()
+                    remote:FireServer("EQUIP", category, index)
+                    wait(0.35)
+                    updatePreview()
+                end)
+            end
+        end
+    end
+    if count == 0 then
+        make("TextLabel", {Name="EmptyMessage", Size=UDim2.new(1,-5,0,76), BackgroundTransparency=1, Font=Enum.Font.Gotham, Text="ADICIONE IDS NO SCRIPT CONFIG", TextColor3=Color3.new(1,1,1), TextWrapped=true, TextScaled=true}, itemScroll)
+    end
+    wait()
+    itemScroll.CanvasSize = UDim2.new(0,0,0,itemLayout.AbsoluteContentSize.Y + 8)
+end
+headCard.MouseButton1Click:Connect(function() showCategory("CABECA") end)
+topCard.MouseButton1Click:Connect(function() showCategory("SUPERIOR") end)
+legsCard.MouseButton1Click:Connect(function() showCategory("INFERIOR") end)
+backButton.MouseButton1Click:Connect(function() itemsPanel.Visible=false categoryPanel.Visible=true end)
+
+-- Controles laterais: fechar e restaurar
+local closeButton = make("TextButton", {Name="Close", AnchorPoint=Vector2.new(1,0), Position=UDim2.new(0.985,0,0.02,0), Size=UDim2.new(0,48,0,48), BackgroundColor3=Color3.fromRGB(225,230,240), BackgroundTransparency=0.72, BorderSizePixel=0, Font=Enum.Font.GothamLight, Text="×", TextColor3=Color3.new(1,1,1), TextScaled=true}, main)
+corner(closeButton, 6) stroke(closeButton, 0.2)
+local resetButton = make("TextButton", {Name="Reset", AnchorPoint=Vector2.new(1,0), Position=UDim2.new(0.985,0,0.02,58), Size=UDim2.new(0,48,0,48), BackgroundColor3=Color3.fromRGB(225,230,240), BackgroundTransparency=0.72, BorderSizePixel=0, Font=Enum.Font.Gotham, Text="♲", TextColor3=Color3.new(1,1,1), TextScaled=true}, main)
+corner(resetButton, 6) stroke(resetButton, 0.2)
+closeButton.MouseButton1Click:Connect(function()
+    root.Visible = false
+    opened = false
+end)
+resetButton.MouseButton1Click:Connect(function()
+    remote:FireServer("RESET")
+    wait(0.4)
+    updatePreview()
+end)
+
+local function openWardrobe()
+    if opened then return end
+    opened = true
+    root.Visible = true
+    categoryPanel.Visible = true
+    itemsPanel.Visible = false
+    updatePreview()
+end
+
+-- Abre ao usar o ProximityPrompt da Part Workspace.Armario
+local function connectPrompt()
+    local part = workspace:FindFirstChild("Armario")
+    if not part then
+        part = workspace:WaitForChild("Armario", 30)
+    end
+    if not part then
+        warn("Armario: crie uma Part chamada Armario com um ProximityPrompt.")
+        return
+    end
+    local prompt = part:FindFirstChildOfClass("ProximityPrompt")
+    if not prompt then prompt = part:WaitForChild("ProximityPrompt", 30) end
+    if prompt then
+        prompt.Triggered:Connect(function(who)
+            if who == player then openWardrobe() end
+        end)
+    else
+        warn("Armario: adicione um ProximityPrompt dentro da Part Armario.")
+    end
+end
+
+player.CharacterAdded:Connect(function()
+    wait(1)
+    if previewModel then previewModel:Destroy() previewModel=nil end
+    root.Visible = false
+    opened = false
+end)
+connectPrompt()
+</ProtectedString>
+        </Properties>
+      </Item>
+    </Item>
+  </Item>
+</roblox>
