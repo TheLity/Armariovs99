@@ -1,0 +1,781 @@
+<?xml version="1.0" encoding="utf-8"?>
+<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4">
+<Meta name="ExplicitAutoJoints">true</Meta>
+<Item class="Model" referent="RBX0">
+<Properties><string name="Name">SistemaArmario</string><string name="ModelGUID">{A1B2C3D4-1111-4444-8888-ARMARIO12345}</string></Properties>
+<Item class="Folder" referent="RBX15"><Properties><string name="Name">00_LEIA-ME_Primeiro</string></Properties><Item class="ModuleScript" referent="RBX13"><Properties><string name="Name">LEIA-ME_Instalacao</string><bool name="Disabled">false</bool><ProtectedString name="Source">-- LEIA-ME - INSTALACAO
+-- 1. Importe o arquivo SistemaArmario.rbxm no Roblox Studio (Asset Manager &gt; Import ou arraste para o Explorer)
+-- 2. Mova cada pasta para o servico correto:
+--    - ArmarioRemotes + ArmarioConfig -&gt; ReplicatedStorage
+--    - ArmarioServer (Script) -&gt; ServerScriptService
+--    - ArmarioClient (LocalScript) -&gt; StarterPlayerScripts
+--    - IMPORTANTE: nao deixe os scripts dentro de Workspace. Mova-os!
+-- 3. No Workspace, crie manualmente:
+--    Workspace
+--      armário (Part)  -- nome EXATO com acento
+--        ProximityPrompt (nome EXATO)
+--    Nao crie outra Part. O sistema procura exatamente essa.
+-- 4. Edite os IDs em ArmarioConfig (ReplicatedStorage) com os IDs do seu catalogo.
+-- 5. Aperte Play, aproxime-se da Part armário, aperte E (PC) ou toque no botao (Mobile).
+-- 6. Clique em CABECA / SUPERIOR / INFERIOR, passe o mouse para preview, clique para equipar.
+-- 7. X fecha, Lixeira desequipa tudo. Ao fechar, o ProximityPrompt continua funcionando.
+</ProtectedString></Properties></Item><Item class="StringValue" referent="RBX14"><Properties><string name="Name">ComoInstalar</string><string name="Value">1) Mova 01_ para ReplicatedStorage | 2) Mova 02_ para ServerScriptService | 3) Mova 03_ para StarterPlayerScripts | 4) Crie Workspace/armário + ProximityPrompt | 5) Edite IDs em ArmarioConfig</string></Properties></Item></Item>
+<Item class="Folder" referent="RBX8"><Properties><string name="Name">01_ReplicatedStorage__MOVER_PARA_ReplicatedStorage</string></Properties><Item class="Folder" referent="RBX6"><Properties><string name="Name">ArmarioRemotes</string></Properties><Item class="RemoteEvent" referent="RBX1"><Properties><string name="Name">EquiparItem</string></Properties></Item><Item class="RemoteEvent" referent="RBX2"><Properties><string name="Name">PreviewItem</string></Properties></Item><Item class="RemoteEvent" referent="RBX3"><Properties><string name="Name">CancelarPreview</string></Properties></Item><Item class="RemoteEvent" referent="RBX4"><Properties><string name="Name">DesequiparItem</string></Properties></Item><Item class="RemoteEvent" referent="RBX5"><Properties><string name="Name">DesequiparTudo</string></Properties></Item></Item><Item class="ModuleScript" referent="RBX7"><Properties><string name="Name">ArmarioConfig</string><bool name="Disabled">false</bool><ProtectedString name="Source">-- ArmarioConfig | ModuleScript em ReplicatedStorage
+-- EDITE AQUI OS IDS DOS SEUS ITENS
+-- Como pegar o ID: abra o item no Catalogo / Toolbox do Roblox, copie o numero da URL
+-- Ex: https://create.roblox.com/store/asset/1250397601/... -&gt; AssetId = 1250397601
+-- Cabeca = Accessory (chapeu, gorro, bone, oculos)
+-- Superior = Shirt (ShirtTemplate)
+-- Inferior = Pants (PantsTemplate)
+
+local ArmarioConfig = {}
+
+ArmarioConfig.Categorias = { "Cabeca", "Superior", "Inferior" }
+
+ArmarioConfig.NomesCategorias = {
+	Cabeca = "CABEÇA",
+	Superior = "SUPERIOR",
+	Inferior = "INFERIOR",
+}
+
+ArmarioConfig.IconesCategorias = {
+	Cabeca = "🎩",
+	Superior = "👕",
+	Inferior = "👖",
+}
+
+-- Cada item: Nome (aparece na UI), AssetId (numero do catalogo), Descricao opcional
+ArmarioConfig.Itens = {
+	Cabeca = {
+		{ Nome = "Gorro Branco", AssetId = 1250397601, Descricao = "Gorro classico" },
+		{ Nome = "Bone Preto", AssetId = 1026105, Descricao = "Bone esportivo" },
+		{ Nome = "Chapeu Fedora", AssetId = 4847422138, Descricao = "Chapeu elegante" },
+		{ Nome = "Capacete", AssetId = 1223904636, Descricao = "Capacete de protecao" },
+		{ Nome = "Tiara Floral", AssetId = 1090948, Descricao = "Tiara com flores" },
+		{ Nome = "Oculos de Sol", AssetId = 1026110, Descricao = "Oculos escuro" },
+	},
+	Superior = {
+		-- IDs de ShirtTemplate. No Catalogo, Shirt = camisa. Copie o ID do Shirt.
+		{ Nome = "Camiseta Branca", AssetId = 1525654495, Descricao = "Basica branca" },
+		{ Nome = "Camiseta Preta", AssetId = 1525654480, Descricao = "Basica preta" },
+		{ Nome = "Camisa Xadrez", AssetId = 1510090385, Descricao = "Xadrez vermelho" },
+		{ Nome = "Moletom Cinza", AssetId = 1510090410, Descricao = "Moletom confortavel" },
+		{ Nome = "Jaqueta Jeans", AssetId = 1510090440, Descricao = "Jaqueta jeans" },
+		{ Nome = "Camisa Social", AssetId = 1510090470, Descricao = "Social branca" },
+	},
+	Inferior = {
+		-- IDs de PantsTemplate. No Catalogo, Pants = calca.
+		{ Nome = "Calca Jeans", AssetId = 1510090500, Descricao = "Jeans azul" },
+		{ Nome = "Calca Preta", AssetId = 1510090530, Descricao = "Preta basica" },
+		{ Nome = "Calca Cargo", AssetId = 1510090560, Descricao = "Cargo verde" },
+		{ Nome = "Shorts Jeans", AssetId = 1510090590, Descricao = "Shorts jeans" },
+		{ Nome = "Calca Moletom", AssetId = 1510090620, Descricao = "Moletom cinza" },
+		{ Nome = "Calca Social", AssetId = 1510090650, Descricao = "Social preta" },
+	},
+}
+
+-- Cor / estilo da UI (pode mudar)
+ArmarioConfig.Cores = {
+	FundoCategoria = Color3.fromRGB(195, 198, 205),
+	Borda = Color3.fromRGB(255, 255, 255),
+	Texto = Color3.fromRGB(255, 255, 255),
+	BotaoFechar = Color3.fromRGB(200, 200, 205),
+}
+
+return ArmarioConfig
+</ProtectedString></Properties></Item></Item>
+<Item class="Folder" referent="RBX10"><Properties><string name="Name">02_ServerScriptService__MOVER_PARA_ServerScriptService</string></Properties><Item class="Script" referent="RBX9"><Properties><string name="Name">ArmarioServer</string><bool name="Disabled">false</bool><ProtectedString name="Source">-- ArmarioServer | Script em ServerScriptService
+-- Responsavel por equipar / desequipar de verdade no personagem.
+-- Recebe pedidos do cliente via RemoteEvents e aplica no servidor (seguro).
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local InsertService = game:GetService("InsertService")
+
+-- Procura a pasta de Remotes (pode estar em ReplicatedStorage/ArmarioRemotes)
+local function esperarRemotes()
+	local remotes = ReplicatedStorage:WaitForChild("ArmarioRemotes", 10)
+	if not remotes then
+		-- fallback: procura em qualquer lugar de ReplicatedStorage
+		for _, v in ipairs(ReplicatedStorage:GetDescendants()) do
+			if v.Name == "ArmarioRemotes" then remotes = v break end
+		end
+	end
+	return remotes
+end
+
+local Remotes = esperarRemotes()
+local EquiparEvent = Remotes:WaitForChild("EquiparItem")
+local PreviewEvent = Remotes:WaitForChild("PreviewItem")
+local CancelarPreviewEvent = Remotes:WaitForChild("CancelarPreview")
+local DesequiparEvent = Remotes:WaitForChild("DesequiparItem")
+local DesequiparTudoEvent = Remotes:WaitForChild("DesequiparTudo")
+
+-- Salva o que cada jogador equipou, para reaplicar se respawnar
+local Equipados = {} -- [userId] = { Cabeca = assetId ou nil, Superior = assetId, Inferior = assetId }
+
+local function obterTabela(player)
+	if not Equipados[player.UserId] then
+		Equipados[player.UserId] = { Cabeca = nil, Superior = nil, Inferior = nil }
+	end
+	return Equipados[player.UserId]
+end
+
+local function limparAcessoriosArmario(character)
+	for _, obj in ipairs(character:GetChildren()) do
+		if obj:IsA("Accessory") and obj:GetAttribute("Armario_Cabeca") then
+			obj:Destroy()
+		end
+	end
+end
+
+local function equiparCabeca(player, assetId, salvar)
+	local character = player.Character
+	if not character then return end
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if not humanoid then return end
+
+	limparAcessoriosArmario(character)
+
+	if not assetId then return end
+
+	local sucesso, modelo = pcall(function()
+		return InsertService:LoadAsset(assetId)
+	end)
+	if not sucesso or not modelo then
+		warn("[Armario] Falha ao carregar Accessory ID: " .. tostring(assetId))
+		return
+	end
+
+	for _, obj in ipairs(modelo:GetChildren()) do
+		if obj:IsA("Accessory") then
+			obj:SetAttribute("Armario_Cabeca", true)
+			-- Remove Handle Mesh antigo se houver conflito? Mantem como veio.
+			obj.Parent = character
+		end
+	end
+	modelo:Destroy()
+
+	if salvar then
+		obterTabela(player).Cabeca = assetId
+	end
+end
+
+local function equiparSuperior(player, assetId, salvar)
+	local character = player.Character
+	if not character then return end
+	if not assetId then
+		-- remover camisa
+		local shirt = character:FindFirstChildOfClass("Shirt")
+		if shirt and shirt:GetAttribute("Armario_Superior") then shirt:Destroy() end
+		if salvar then obterTabela(player).Superior = nil end
+		return
+	end
+	local shirt = character:FindFirstChildOfClass("Shirt")
+	if not shirt then
+		shirt = Instance.new("Shirt")
+		shirt.Parent = character
+	end
+	shirt:SetAttribute("Armario_Superior", true)
+	shirt.ShirtTemplate = "rbxassetid://" .. tostring(assetId)
+	if salvar then obterTabela(player).Superior = assetId end
+end
+
+local function equiparInferior(player, assetId, salvar)
+	local character = player.Character
+	if not character then return end
+	if not assetId then
+		local pants = character:FindFirstChildOfClass("Pants")
+		if pants and pants:GetAttribute("Armario_Inferior") then pants:Destroy() end
+		if salvar then obterTabela(player).Inferior = nil end
+		return
+	end
+	local pants = character:FindFirstChildOfClass("Pants")
+	if not pants then
+		pants = Instance.new("Pants")
+		pants.Parent = character
+	end
+	pants:SetAttribute("Armario_Inferior", true)
+	pants.PantsTemplate = "rbxassetid://" .. tostring(assetId)
+	if salvar then obterTabela(player).Inferior = assetId end
+end
+
+local function aplicarCategoria(player, categoria, assetId, salvar)
+	if categoria == "Cabeca" then
+		equiparCabeca(player, assetId, salvar)
+	elseif categoria == "Superior" then
+		equiparSuperior(player, assetId, salvar)
+	elseif categoria == "Inferior" then
+		equiparInferior(player, assetId, salvar)
+	end
+end
+
+local function desequiparCategoria(player, categoria)
+	local tab = obterTabela(player)
+	if categoria == "Cabeca" then
+		equiparCabeca(player, nil, false)
+		tab.Cabeca = nil
+	elseif categoria == "Superior" then
+		equiparSuperior(player, nil, false)
+		tab.Superior = nil
+	elseif categoria == "Inferior" then
+		equiparInferior(player, nil, false)
+		tab.Inferior = nil
+	end
+end
+
+local function desequiparTudo(player)
+	local tab = obterTabela(player)
+	equiparCabeca(player, nil, false)
+	equiparSuperior(player, nil, false)
+	equiparInferior(player, nil, false)
+	tab.Cabeca = nil
+	tab.Superior = nil
+	tab.Inferior = nil
+	-- Tambem limpa Shirt/Pants padrao que nao sejam do armario? Nao, mantem o resto do avatar.
+end
+
+local function restaurarEquipados(player)
+	local tab = obterTabela(player)
+	if tab.Cabeca then equiparCabeca(player, tab.Cabeca, false) end
+	if tab.Superior then equiparSuperior(player, tab.Superior, false) end
+	if tab.Inferior then equiparInferior(player, tab.Inferior, false) end
+end
+
+-- EQUIPAR (salva)
+EquiparEvent.OnServerEvent:Connect(function(player, categoria, assetId)
+	if typeof(categoria) ~= "string" then return end
+	if typeof(assetId) ~= "number" then return end
+	-- validacao basica
+	if categoria ~= "Cabeca" and categoria ~= "Superior" and categoria ~= "Inferior" then return end
+	aplicarCategoria(player, categoria, assetId, true)
+end)
+
+-- PREVIEW (nao salva, temporario ao passar o mouse)
+PreviewEvent.OnServerEvent:Connect(function(player, categoria, assetId)
+	if typeof(categoria) ~= "string" then return end
+	if typeof(assetId) ~= "number" then return end
+	if categoria ~= "Cabeca" and categoria ~= "Superior" and categoria ~= "Inferior" then return end
+	aplicarCategoria(player, categoria, assetId, false)
+end)
+
+-- CANCELAR PREVIEW (volta para o que estava equipado)
+CancelarPreviewEvent.OnServerEvent:Connect(function(player, categoria)
+	if typeof(categoria) ~= "string" then return end
+	local tab = obterTabela(player)
+	local salvo = tab[categoria]
+	-- Reaplica o salvo (ou limpa se nao tinha nada)
+	if categoria == "Cabeca" then
+		limparAcessoriosArmario(player.Character)
+		if salvo then equiparCabeca(player, salvo, false) end
+	elseif categoria == "Superior" then
+		if salvo then equiparSuperior(player, salvo, false) else equiparSuperior(player, nil, false) end
+	elseif categoria == "Inferior" then
+		if salvo then equiparInferior(player, salvo, false) else equiparInferior(player, nil, false) end
+	end
+end)
+
+DesequiparEvent.OnServerEvent:Connect(function(player, categoria)
+	if typeof(categoria) ~= "string" then return end
+	desequiparCategoria(player, categoria)
+end)
+
+DesequiparTudoEvent.OnServerEvent:Connect(function(player)
+	desequiparTudo(player)
+end)
+
+Players.PlayerAdded:Connect(function(player)
+	player.CharacterAdded:Connect(function()
+		-- espera o personagem montar
+		task.wait(0.6)
+		restaurarEquipados(player)
+	end)
+end)
+
+Players.PlayerRemoving:Connect(function(player)
+	Equipados[player.UserId] = nil
+end)
+
+print("[Armario] Server pronto.")
+</ProtectedString></Properties></Item></Item>
+<Item class="Folder" referent="RBX12"><Properties><string name="Name">03_StarterPlayerScripts__MOVER_PARA_StarterPlayerScripts</string></Properties><Item class="LocalScript" referent="RBX11"><Properties><string name="Name">ArmarioClient</string><bool name="Disabled">false</bool><ProtectedString name="Source">-- ArmarioClient | LocalScript em StarterPlayerScripts
+-- Interface, camera 3D, ProximityPrompt, preview e equipar.
+-- Funciona em PC e Mobile (ProximityPrompt + TextButtons touch).
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
+local UserInputService = game:GetService("UserInputService")
+
+local LocalPlayer = Players.LocalPlayer
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+local Camera = Workspace.CurrentCamera
+
+-- ===== CONFIG E REMOTES =====
+local function esperarConfig()
+	local mod = ReplicatedStorage:WaitForChild("ArmarioConfig", 10)
+	if not mod then
+		for _, v in ipairs(ReplicatedStorage:GetDescendants()) do
+			if v.Name == "ArmarioConfig" then mod = v break end
+		end
+	end
+	return require(mod)
+end
+
+local function esperarRemotes()
+	local r = ReplicatedStorage:WaitForChild("ArmarioRemotes", 10)
+	if not r then
+		for _, v in ipairs(ReplicatedStorage:GetDescendants()) do
+			if v.Name == "ArmarioRemotes" then r = v break end
+		end
+	end
+	return r
+end
+
+local Config = esperarConfig()
+local Remotes = esperarRemotes()
+local EquiparEvent = Remotes:WaitForChild("EquiparItem")
+local PreviewEvent = Remotes:WaitForChild("PreviewItem")
+local CancelarPreviewEvent = Remotes:WaitForChild("CancelarPreview")
+local DesequiparEvent = Remotes:WaitForChild("DesequiparItem")
+local DesequiparTudoEvent = Remotes:WaitForChild("DesequiparTudo")
+
+local aberto = false
+local categoriaAtual = nil
+local itemEquipado = { Cabeca = nil, Superior = nil, Inferior = nil }
+local itemEmPreview = nil
+
+local cameraOriginalCFrame = nil
+local cameraOriginalType = nil
+local walkSpeedOriginal = 16
+local humanoidAtual = nil
+
+-- ===== CRIACAO DA GUI =====
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "ArmarioGui"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.IgnoreGuiInset = false
+ScreenGui.DisplayOrder = 10
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ScreenGui.Enabled = false
+ScreenGui.Parent = PlayerGui
+
+-- Fundo transparente que cobre a tela (para capturar clique fora? mantem clicavel)
+local Fundo = Instance.new("Frame")
+Fundo.Name = "Fundo"
+Fundo.Size = UDim2.new(1, 0, 1, 0)
+Fundo.Position = UDim2.new(0, 0, 0, 0)
+Fundo.BackgroundTransparency = 1
+Fundo.BorderSizePixel = 0
+Fundo.Parent = ScreenGui
+
+local function criarUICorner(parent, radius)
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, radius or 10)
+	c.Parent = parent
+	return c
+end
+
+local function criarStroke(parent, cor, espessura)
+	local s = Instance.new("UIStroke")
+	s.Color = cor or Color3.fromRGB(255,255,255)
+	s.Thickness = espessura or 2
+	s.Transparency = 0
+	s.Parent = parent
+	return s
+end
+
+-- Painel esquerdo: categorias (igual aos prints: CABECA / SUPERIOR / INFERIOR)
+local PainelCategorias = Instance.new("Frame")
+PainelCategorias.Name = "PainelCategorias"
+PainelCategorias.AnchorPoint = Vector2.new(0, 0.5)
+PainelCategorias.Position = UDim2.new(0.22, 0, 0.5, 0)
+PainelCategorias.Size = UDim2.new(0.16, 0, 0.52, 0)
+PainelCategorias.BackgroundTransparency = 1
+PainelCategorias.BorderSizePixel = 0
+PainelCategorias.Parent = Fundo
+
+local ListaCategorias = Instance.new("UIListLayout")
+ListaCategorias.FillDirection = Enum.FillDirection.Vertical
+ListaCategorias.HorizontalAlignment = Enum.HorizontalAlignment.Center
+ListaCategorias.VerticalAlignment = Enum.VerticalAlignment.Center
+ListaCategorias.Padding = UDim.new(0, 12)
+ListaCategorias.SortOrder = Enum.SortOrder.LayoutOrder
+ListaCategorias.Parent = PainelCategorias
+
+local botoesCategoria = {}
+
+for i, cat in ipairs(Config.Categorias) do
+	local nome = Config.NomesCategorias[cat] or cat
+	local icone = Config.IconesCategorias[cat] or ""
+	local btn = Instance.new("TextButton")
+	btn.Name = "Btn_" .. cat
+	btn.LayoutOrder = i
+	btn.Size = UDim2.new(1, 0, 0, 92)
+	btn.BackgroundColor3 = Color3.fromRGB(195, 198, 205)
+	btn.BackgroundTransparency = 0.22
+	btn.BorderSizePixel = 0
+	btn.AutoButtonColor = true
+	btn.Text = nome .. "\n" .. icone
+	btn.TextColor3 = Color3.fromRGB(255,255,255)
+	btn.TextScaled = true
+	btn.Font = Enum.Font.GothamBold
+	btn.TextStrokeTransparency = 0.6
+	btn.TextStrokeColor3 = Color3.fromRGB(120,120,130)
+	btn.Parent = PainelCategorias
+	criarUICorner(btn, 10)
+	criarStroke(btn, Color3.fromRGB(255,255,255), 2)
+	botoesCategoria[cat] = btn
+end
+
+-- Painel de itens (aparece ao clicar numa categoria)
+local PainelItens = Instance.new("Frame")
+PainelItens.Name = "PainelItens"
+PainelItens.AnchorPoint = Vector2.new(0, 0.5)
+PainelItens.Position = UDim2.new(0.40, 0, 0.5, 0)
+PainelItens.Size = UDim2.new(0.28, 0, 0.56, 0)
+PainelItens.BackgroundColor3 = Color3.fromRGB(30, 30, 35)
+PainelItens.BackgroundTransparency = 0.25
+PainelItens.BorderSizePixel = 0
+PainelItens.Visible = false
+PainelItens.Parent = Fundo
+criarUICorner(PainelItens, 12)
+criarStroke(PainelItens, Color3.fromRGB(255,255,255), 1.5)
+
+local TituloItens = Instance.new("TextLabel")
+TituloItens.Name = "TituloItens"
+TituloItens.Size = UDim2.new(1, 0, 0, 38)
+TituloItens.Position = UDim2.new(0, 0, 0, 0)
+TituloItens.BackgroundTransparency = 1
+TituloItens.Text = "ESCOLHA UM ITEM"
+TituloItens.TextColor3 = Color3.fromRGB(255,255,255)
+TituloItens.TextScaled = true
+TituloItens.Font = Enum.Font.GothamBold
+TituloItens.Parent = PainelItens
+
+local BtnRemoverCategoria = Instance.new("TextButton")
+BtnRemoverCategoria.Name = "BtnRemover"
+BtnRemoverCategoria.Size = UDim2.new(0.92, 0, 0, 32)
+BtnRemoverCategoria.Position = UDim2.new(0.04, 0, 0, 42)
+BtnRemoverCategoria.BackgroundColor3 = Color3.fromRGB(200, 60, 60)
+BtnRemoverCategoria.BackgroundTransparency = 0.15
+BtnRemoverCategoria.Text = "Remover item desta categoria"
+BtnRemoverCategoria.TextColor3 = Color3.fromRGB(255,255,255)
+BtnRemoverCategoria.TextScaled = true
+BtnRemoverCategoria.Font = Enum.Font.GothamBold
+BtnRemoverCategoria.Parent = PainelItens
+criarUICorner(BtnRemoverCategoria, 8)
+
+local ScrollItens = Instance.new("ScrollingFrame")
+ScrollItens.Name = "ScrollItens"
+ScrollItens.Size = UDim2.new(0.94, 0, 1, -88)
+ScrollItens.Position = UDim2.new(0.03, 0, 0, 80)
+ScrollItens.BackgroundTransparency = 1
+ScrollItens.BorderSizePixel = 0
+ScrollItens.ScrollBarThickness = 6
+ScrollItens.CanvasSize = UDim2.new(0,0,0,0)
+ScrollItens.AutomaticCanvasSize = Enum.AutomaticSize.Y
+ScrollItens.Parent = PainelItens
+
+local GridItens = Instance.new("UIGridLayout")
+GridItens.CellSize = UDim2.new(0.48, 0, 0, 88)
+GridItens.CellPadding = UDim2.new(0.04, 0, 0, 8)
+GridItens.SortOrder = Enum.SortOrder.LayoutOrder
+GridItens.HorizontalAlignment = Enum.HorizontalAlignment.Center
+GridItens.Parent = ScrollItens
+
+-- Botoes topo direito: Fechar (X) e Lixeira (desequipar tudo) - igual aos prints
+local PainelTopoDireito = Instance.new("Frame")
+PainelTopoDireito.Name = "PainelTopoDireito"
+PainelTopoDireito.AnchorPoint = Vector2.new(1, 0)
+PainelTopoDireito.Position = UDim2.new(0.97, 0, 0.08, 0)
+PainelTopoDireito.Size = UDim2.new(0, 52, 0, 112)
+PainelTopoDireito.BackgroundTransparency = 1
+PainelTopoDireito.Parent = Fundo
+
+local ListaTopo = Instance.new("UIListLayout")
+ListaTopo.FillDirection = Enum.FillDirection.Vertical
+ListaTopo.Padding = UDim.new(0, 10)
+ListaTopo.Parent = PainelTopoDireito
+
+local BtnFechar = Instance.new("TextButton")
+BtnFechar.Name = "BtnFechar"
+BtnFechar.Size = UDim2.new(0, 48, 0, 48)
+BtnFechar.BackgroundColor3 = Color3.fromRGB(195,198,205)
+BtnFechar.BackgroundTransparency = 0.22
+BtnFechar.Text = "X"
+BtnFechar.TextColor3 = Color3.fromRGB(255,255,255)
+BtnFechar.TextScaled = true
+BtnFechar.Font = Enum.Font.GothamBold
+BtnFechar.Parent = PainelTopoDireito
+criarUICorner(BtnFechar, 8)
+criarStroke(BtnFechar, Color3.fromRGB(255,255,255), 2)
+
+local BtnLixeira = Instance.new("TextButton")
+BtnLixeira.Name = "BtnLixeira"
+BtnLixeira.Size = UDim2.new(0, 48, 0, 48)
+BtnLixeira.BackgroundColor3 = Color3.fromRGB(195,198,205)
+BtnLixeira.BackgroundTransparency = 0.22
+BtnLixeira.Text = "🗑️"
+BtnLixeira.TextScaled = true
+BtnLixeira.Font = Enum.Font.GothamBold
+BtnLixeira.Parent = PainelTopoDireito
+criarUICorner(BtnLixeira, 8)
+criarStroke(BtnLixeira, Color3.fromRGB(255,255,255), 2)
+
+-- Dica inferior
+local Dica = Instance.new("TextLabel")
+Dica.Name = "Dica"
+Dica.AnchorPoint = Vector2.new(0.5, 1)
+Dica.Position = UDim2.new(0.5, 0, 0.97, 0)
+Dica.Size = UDim2.new(0.6, 0, 0, 28)
+Dica.BackgroundTransparency = 1
+Dica.Text = "Clique para equipar  •  Passe o mouse para pre-visualizar  •  X para fechar"
+Dica.TextColor3 = Color3.fromRGB(255,255,255)
+Dica.TextScaled = true
+Dica.Font = Enum.Font.Gotham
+Dica.TextStrokeTransparency = 0.5
+Dica.Parent = Fundo
+
+-- ===== CAMERA 3D =====
+local function getHumanoid()
+	local char = LocalPlayer.Character
+	if not char then return nil, nil end
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	local hrp = char:FindFirstChild("HumanoidRootPart")
+	return hum, hrp
+end
+
+local function abrirCamera()
+	local hum, hrp = getHumanoid()
+	if not hrp then return end
+	cameraOriginalCFrame = Camera.CFrame
+	cameraOriginalType = Camera.CameraType
+	if hum then walkSpeedOriginal = hum.WalkSpeed end
+
+	-- Trava movimento enquanto o armario esta aberto
+	if hum then
+		hum.WalkSpeed = 0
+		hum.JumpPower = 0
+	end
+
+	Camera.CameraType = Enum.CameraType.Scriptable
+	-- Enquadramento 3D: camera na frente e levemente a direita do avatar, olhando para ele
+	local alvoPos = hrp.Position + Vector3.new(0, 1.2, 0)
+	local camPos = hrp.CFrame * CFrame.new(2.2, 1.4, 6.2)
+	local alvoCFrame = CFrame.lookAt(camPos.Position, alvoPos)
+	local tween = TweenService:Create(Camera, TweenInfo.new(0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { CFrame = alvoCFrame })
+	tween:Play()
+end
+
+local function fecharCamera()
+	if cameraOriginalCFrame then
+		local tween = TweenService:Create(Camera, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { CFrame = cameraOriginalCFrame })
+		tween:Play()
+		tween.Completed:Wait()
+	end
+	Camera.CameraType = Enum.CameraType.Custom
+	local hum, _ = getHumanoid()
+	if hum then
+		Camera.CameraSubject = hum
+		hum.WalkSpeed = walkSpeedOriginal
+		hum.JumpPower = 50
+	end
+end
+
+-- ===== LOGICA DE ITENS =====
+local function limparScroll()
+	for _, child in ipairs(ScrollItens:GetChildren()) do
+		if child:IsA("TextButton") or child:IsA("Frame") then
+			child:Destroy()
+		end
+	end
+end
+
+local function mostrarCategoria(cat)
+	categoriaAtual = cat
+	PainelItens.Visible = true
+	TituloItens.Text = Config.NomesCategorias[cat] or cat
+
+	-- Destaca botao selecionado
+	for c, btn in pairs(botoesCategoria) do
+		if c == cat then
+			btn.BackgroundColor3 = Color3.fromRGB(90, 140, 255)
+		else
+			btn.BackgroundColor3 = Color3.fromRGB(195, 198, 205)
+		end
+	end
+
+	limparScroll()
+	local lista = Config.Itens[cat] or {}
+	for i, item in ipairs(lista) do
+		local btn = Instance.new("TextButton")
+		btn.Name = "Item_" .. tostring(i)
+		btn.LayoutOrder = i
+		btn.BackgroundColor3 = Color3.fromRGB(235,235,240)
+		btn.BackgroundTransparency = 0.1
+		btn.BorderSizePixel = 0
+		btn.Text = (Config.IconesCategorias[cat] or "") .. "\n" .. item.Nome
+		btn.TextColor3 = Color3.fromRGB(40,40,45)
+		btn.TextScaled = true
+		btn.Font = Enum.Font.GothamBold
+		btn.AutoButtonColor = true
+		btn.Parent = ScrollItens
+		criarUICorner(btn, 8)
+		criarStroke(btn, Color3.fromRGB(255,255,255), 1.5)
+
+		-- Marca se ja esta equipado
+		if itemEquipado[cat] == item.AssetId then
+			btn.BackgroundColor3 = Color3.fromRGB(140, 255, 170)
+		end
+
+		-- PREVIEW ao passar o mouse / tocar e segurar no mobile
+		btn.MouseEnter:Connect(function()
+			if categoriaAtual ~= cat then return end
+			itemEmPreview = item.AssetId
+			PreviewEvent:FireServer(cat, item.AssetId)
+		end)
+		btn.MouseLeave:Connect(function()
+			if itemEmPreview == item.AssetId then
+				itemEmPreview = nil
+				-- Volta para o equipado, a menos que o usuario tenha clicado para equipar
+				if itemEquipado[cat] ~= item.AssetId then
+					CancelarPreviewEvent:FireServer(cat)
+				end
+			end
+		end)
+
+		-- EQUIPAR ao clicar
+		btn.MouseButton1Click:Connect(function()
+			itemEquipado[cat] = item.AssetId
+			itemEmPreview = nil
+			EquiparEvent:FireServer(cat, item.AssetId)
+			-- Atualiza cores
+			for _, outro in ipairs(ScrollItens:GetChildren()) do
+				if outro:IsA("TextButton") then
+					outro.BackgroundColor3 = Color3.fromRGB(235,235,240)
+				end
+			end
+			btn.BackgroundColor3 = Color3.fromRGB(140, 255, 170)
+		end)
+	end
+end
+
+for cat, btn in pairs(botoesCategoria) do
+	btn.MouseButton1Click:Connect(function()
+		mostrarCategoria(cat)
+	end)
+end
+
+BtnRemoverCategoria.MouseButton1Click:Connect(function()
+	if not categoriaAtual then return end
+	itemEquipado[categoriaAtual] = nil
+	DesequiparEvent:FireServer(categoriaAtual)
+	mostrarCategoria(categoriaAtual)
+end)
+
+BtnLixeira.MouseButton1Click:Connect(function()
+	itemEquipado = { Cabeca = nil, Superior = nil, Inferior = nil }
+	DesequiparTudoEvent:FireServer()
+	if categoriaAtual then mostrarCategoria(categoriaAtual) end
+end)
+
+-- ===== ABRIR / FECHAR =====
+local function abrirArmario()
+	if aberto then return end
+	aberto = true
+	ScreenGui.Enabled = true
+	abrirCamera()
+	-- Abre ja na primeira categoria para o usuario ver os itens
+	mostrarCategoria("Cabeca")
+end
+
+local function fecharArmario()
+	if not aberto then return end
+	aberto = false
+	ScreenGui.Enabled = false
+	PainelItens.Visible = false
+	categoriaAtual = nil
+	-- Se estava em preview, cancela
+	if itemEmPreview then
+		itemEmPreview = nil
+	end
+	fecharCamera()
+end
+
+BtnFechar.MouseButton1Click:Connect(fecharArmario)
+
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+	if gameProcessed then return end
+	if input.KeyCode == Enum.KeyCode.Escape and aberto then
+		fecharArmario()
+	end
+end)
+
+-- ===== PROXIMITY PROMPT: Workspace &gt; armario &gt; ProximityPrompt =====
+-- O sistema NAO cria a Part. Ele apenas procura a que voce criou manualmente.
+local promptConectado = nil
+
+local function conectarPrompt(prompt)
+	if promptConectado then promptConectado:Disconnect() end
+	if not prompt then return end
+	-- Configura aparencia do prompt (sem criar outro)
+	prompt.ActionText = "Abrir Armario"
+	prompt.ObjectText = "Armario"
+	prompt.HoldDuration = 0
+	prompt.MaxActivationDistance = 8
+	promptConectado = prompt.Triggered:Connect(function(playerQueAtivou)
+		if playerQueAtivou == LocalPlayer then
+			abrirArmario()
+		end
+	end)
+end
+
+local function procurarArmario()
+	local armario = Workspace:FindFirstChild("armário")
+	if not armario then
+		armario = Workspace:FindFirstChild("armario") -- fallback sem acento
+	end
+	if armario then
+		local prompt = armario:FindFirstChild("ProximityPrompt")
+		if prompt then
+			conectarPrompt(prompt)
+			return true
+		end
+	end
+	return false
+end
+
+-- Tenta agora e observa se a Part for criada depois
+task.spawn(function()
+	if not procurarArmario() then
+		-- Espera ate a Part aparecer
+		local conn
+		conn = Workspace.ChildAdded:Connect(function(child)
+			if child.Name == "armário" or child.Name == "armario" then
+				task.wait(0.2)
+				if procurarArmario() then
+					-- mantem observando caso a Part seja recriada
+				end
+			end
+		end)
+		-- Tambem tenta a cada 2s caso o Prompt seja adicionado depois
+		while not procurarArmario() do
+			task.wait(2)
+		end
+	end
+end)
+
+-- Se o personagem respawnar com o armario aberto, fecha
+LocalPlayer.CharacterAdded:Connect(function()
+	if aberto then
+		task.wait(0.5)
+		fecharArmario()
+	end
+end)
+
+print("[Armario] Client pronto. Aguardando ProximityPrompt em Workspace/armário.")
+</ProtectedString></Properties></Item></Item>
+</Item>
+</roblox>
