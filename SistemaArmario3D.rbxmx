@@ -1,0 +1,213 @@
+<?xml version="1.0" encoding="utf-8"?>
+<roblox version="4"><External>null</External><External>nil</External><Item class="Model" referent="ROOT"><Properties><string name="Name">SistemaArmario3D</string></Properties><Item class="Folder" referent="REP"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="Folder" referent="ARM"><Properties><string name="Name">Armario3D</string></Properties><Item class="ModuleScript" referent="CAT"><Properties><string name="Name">Catalogo</string><ProtectedString name="Source"><![CDATA[-- CATALOGO EDITAVEL: adicione/remova entradas sem alterar os scripts principais.
+return {
+ Cabeca = {
+  {Nome="Roblox Baseball Cap", ID=607702162, Tipo="HatAccessory"},
+  {Nome="Pal Hair", ID=63690008, Tipo="HairAccessory"},
+  {Nome="Stylish Aviators", ID=376526673, Tipo="FaceAccessory"},
+ },
+ Superior = {
+  {Nome="ROBLOX Jacket", ID=607785314, Tipo="Shirt"},
+  {Nome="Blue and Black Motorcycle Shirt", ID=144076358, Tipo="Shirt"},
+ },
+ Inferior = {
+  {Nome="Dark Green Jeans", ID=144076760, Tipo="Pants"},
+  {Nome="Beautiful You Jeans", ID=398634487, Tipo="Pants"},
+ },
+}
+]]></ProtectedString><bool name="Disabled">false</bool></Properties></Item></Item></Item><Item class="Folder" referent="SS"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="Script" referent="SERVER"><Properties><string name="Name">Armario3D_Server</string><ProtectedString name="Source"><![CDATA[-- Armario3D_Server | ServerScriptService
+local Players=game:GetService("Players")
+local RS=game:GetService("ReplicatedStorage")
+local DSS=game:GetService("DataStoreService")
+local MPS=game:GetService("MarketplaceService")
+local CFG={Salvar=true,Store="Armario3D_v1",Distancia=18,Delay=.35}
+local catalog=require(RS:WaitForChild("Armario3D"):WaitForChild("Catalogo"))
+local store=DSS:GetDataStore(CFG.Store)
+local folder=RS:FindFirstChild("Armario3D_Remotes") or Instance.new("Folder")
+folder.Name="Armario3D_Remotes"; folder.Parent=RS
+local function event(n) local e=folder:FindFirstChild(n) or Instance.new("RemoteEvent"); e.Name=n; e.Parent=folder; return e end
+local Open=event("AbrirCliente"); local Ask=event("Solicitar"); local Reply=event("Feedback")
+local last, equipped={},{}
+local props={Cabeca={HatAccessory=true,HairAccessory=true,FaceAccessory=true,NeckAccessory=true,ShoulderAccessory=true,FrontAccessory=true,BackAccessory=true,WaistAccessory=true},Superior={Shirt=true},Inferior={Pants=true}}
+local typeIds={HatAccessory=8,HairAccessory=41,FaceAccessory=42,NeckAccessory=43,ShoulderAccessory=44,FrontAccessory=45,BackAccessory=46,WaistAccessory=47,Shirt=11,Pants=12}
+local function getItem(cat,id)
+ for _,v in ipairs(catalog[cat] or {}) do if tonumber(v.ID)==tonumber(id) then return v end end
+end
+local function valid(item)
+ local ok,info=pcall(function() return MPS:GetProductInfoAsync(tonumber(item.ID),Enum.InfoType.Asset) end)
+ return ok and info and info.AssetTypeId==typeIds[item.Tipo]
+end
+local function near(p)
+ local c=p.Character; local root=c and c:FindFirstChild("HumanoidRootPart"); local part=workspace:FindFirstChild("Armario")
+ return root and part and part:IsA("BasePart") and (root.Position-part.Position).Magnitude<=CFG.Distancia
+end
+local function apply(p,cat,item)
+ local h=p.Character and p.Character:FindFirstChildOfClass("Humanoid"); if not h then return false end
+ local ok,d=pcall(function() return h:GetAppliedDescription() end); if not ok then return false end
+ if item.Tipo=="Shirt" then d.Shirt=tonumber(item.ID)
+ elseif item.Tipo=="Pants" then d.Pants=tonumber(item.ID)
+ else
+  local ids={}; for token in string.gmatch(d[item.Tipo] or "","[^,]+") do table.insert(ids,token) end
+  d[item.Tipo]=tostring(item.ID)
+ end
+ local success=pcall(function() h:ApplyDescription(d) end); d:Destroy()
+ if success then equipped[p]=equipped[p] or {}; equipped[p][cat]={ID=item.ID,Tipo=item.Tipo} end
+ return success
+end
+local function remove(p,cat)
+ local h=p.Character and p.Character:FindFirstChildOfClass("Humanoid"); if not h then return false end
+ local ok,d=pcall(function() return h:GetAppliedDescription() end); if not ok then return false end
+ if cat=="Superior" then d.Shirt=0 elseif cat=="Inferior" then d.Pants=0
+ else for prop in pairs(props.Cabeca) do if prop~="Shirt" and prop~="Pants" then d[prop]="" end end end
+ local success=pcall(function() h:ApplyDescription(d) end); d:Destroy()
+ if success then equipped[p]=equipped[p] or {}; equipped[p][cat]=nil end
+ return success
+end
+local function save(p)
+ if not CFG.Salvar then return end
+ local ok,err=pcall(function() store:SetAsync("u"..p.UserId,equipped[p] or {}) end)
+ if not ok then warn("[Armario3D] DataStore: "..tostring(err)) end
+end
+local function load(p)
+ if not CFG.Salvar then return end
+ local ok,data=pcall(function() return store:GetAsync("u"..p.UserId) end)
+ if not ok or type(data)~="table" then return end
+ for cat,saved in pairs(data) do
+  if props[cat] and type(saved)=="table" then
+   local item=getItem(cat,saved.ID)
+   if item and item.Tipo==saved.Tipo and valid(item) then task.wait(.15); apply(p,cat,item) end
+  end
+ end
+end
+local part=workspace:WaitForChild("Armario",30)
+if part then
+ local prompt=part:WaitForChild("ProximityPrompt",15)
+ if prompt and prompt:IsA("ProximityPrompt") then prompt.Triggered:Connect(function(p) Open:FireClient(p) end)
+ else warn("[Armario3D] ProximityPrompt não encontrado em Workspace.Armario") end
+else warn("[Armario3D] Crie Workspace.Armario (Part)") end
+Ask.OnServerEvent:Connect(function(p,action,cat,id)
+ local now=os.clock(); if last[p] and now-last[p]<CFG.Delay then return end; last[p]=now
+ if not near(p) then Reply:FireClient(p,false,"Aproxime-se do armário."); return end
+ if action=="Equipar" then
+  if not props[cat] then return end
+  local item=getItem(cat,id)
+  if not item or not props[cat][item.Tipo] or not valid(item) then Reply:FireClient(p,false,"Item inválido ou não autorizado."); return end
+  local ok=apply(p,cat,item); Reply:FireClient(p,ok,ok and "Item equipado." or "Falha ao equipar.")
+  if ok then save(p) end
+ elseif action=="Remover" then
+  local ok=true
+  if cat=="Tudo" then for c in pairs(props) do ok=remove(p,c) and ok end
+  elseif props[cat] then ok=remove(p,cat) end
+  Reply:FireClient(p,ok,ok and "Itens removidos." or "Falha ao remover.")
+  if ok then save(p) end
+ end
+end)
+Players.PlayerAdded:Connect(function(p) p.CharacterAdded:Connect(function() task.wait(1.5); load(p) end) end)
+Players.PlayerRemoving:Connect(function(p) save(p); last[p]=nil; equipped[p]=nil end)
+game:BindToClose(function() for _,p in ipairs(Players:GetPlayers()) do save(p) end end)
+]]></ProtectedString><bool name="Disabled">false</bool></Properties></Item></Item><Item class="Folder" referent="SP"><Properties><string name="Name">StarterPlayer</string></Properties><Item class="Folder" referent="SPS"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="LocalScript" referent="CLIENT"><Properties><string name="Name">Armario3D_Client</string><ProtectedString name="Source"><![CDATA[-- Armario3D_Client | StarterPlayerScripts
+local Players=game:GetService("Players")
+local RS=game:GetService("ReplicatedStorage")
+local Tween=game:GetService("TweenService")
+local UIS=game:GetService("UserInputService")
+local plr=Players.LocalPlayer
+local rem=RS:WaitForChild("Armario3D_Remotes")
+local Open=rem:WaitForChild("AbrirCliente"); local Ask=rem:WaitForChild("Solicitar"); local Reply=rem:WaitForChild("Feedback")
+local Catalog=require(RS:WaitForChild("Armario3D"):WaitForChild("Catalogo"))
+local gui,view,world,clone,hum,home,listing,back,title,confirm,cancel,toast,selection
+local active=false; local category=nil; local pending=nil
+local cam=workspace.CurrentCamera; local old={}
+
+local function tw(o,t,p) local x=Tween:Create(o,TweenInfo.new(t,Enum.EasingStyle.Quart,Enum.EasingDirection.Out),p); x:Play(); return x end
+local function button(parent,text,size,pos)
+ local b=Instance.new("TextButton"); b.Size=size; b.Position=pos; b.Text=text; b.TextColor3=Color3.new(1,1,1)
+ b.Font=Enum.Font.GothamMedium; b.TextSize=16; b.BackgroundColor3=Color3.fromRGB(220,230,242)
+ b.BackgroundTransparency=.82; b.BorderSizePixel=0; b.AutoButtonColor=false; b.Parent=parent
+ local c=Instance.new("UICorner"); c.CornerRadius=UDim.new(0,5); c.Parent=b
+ local s=Instance.new("UIStroke"); s.Color=Color3.new(1,1,1); s.Transparency=.4; s.Parent=b
+ b.MouseEnter:Connect(function() tw(b,.14,{BackgroundTransparency=.66}) end)
+ b.MouseLeave:Connect(function() tw(b,.14,{BackgroundTransparency=.82}) end)
+ return b
+end
+local function makeClone()
+ if clone then clone:Destroy() end
+ local ch=plr.Character; if not ch then return end
+ clone=ch:Clone()
+ for _,v in ipairs(clone:GetDescendants()) do if v:IsA("Script") or v:IsA("LocalScript") then v:Destroy() end end
+ local root=clone:FindFirstChild("HumanoidRootPart"); if root then root.Anchored=true end
+ clone.Parent=world; hum=clone:FindFirstChildOfClass("Humanoid")
+ if hum then hum.DisplayDistanceType=Enum.HumanoidDisplayDistanceType.None end
+ local head=clone:FindFirstChild("Head")
+ if head then local c=Instance.new("Camera"); c.CFrame=CFrame.new(head.Position+Vector3.new(0,0,7),head.Position); c.Parent=view; view.CurrentCamera=c end
+end
+local function preview(item)
+ if not hum then return end
+ local ok,d=pcall(function() return hum:GetAppliedDescription() end); if not ok then return end
+ if item.Tipo=="Shirt" then d.Shirt=item.ID elseif item.Tipo=="Pants" then d.Pants=item.ID
+ else local ids={}; for x in string.gmatch(d[item.Tipo] or "","[^,]+") do table.insert(ids,x) end; d[item.Tipo]=tostring(item.ID) end
+ pcall(function() hum:ApplyDescription(d) end); d:Destroy()
+end
+local function clear(parent)
+ for _,v in ipairs(parent:GetChildren()) do if not v:IsA("UIListLayout") and not v:IsA("UIPadding") then v:Destroy() end end
+end
+local function notify(ok,msg)
+ toast.Text=msg; toast.TextColor3=ok and Color3.fromRGB(225,255,230) or Color3.fromRGB(255,220,220); toast.Visible=true
+ toast.TextTransparency=1; tw(toast,.18,{TextTransparency=0})
+ task.delay(2, function() if toast then tw(toast,.25,{TextTransparency=1}) end end)
+end
+local function showCategory(cat)
+ category=cat; title.Text=string.upper(cat=="Cabeca" and "CABEÇA" or cat=="Superior" and "SUPERIOR" or "INFERIOR")
+ clear(listing); home.Visible=false; listing.Parent.Visible=true; back.Visible=true
+ local entries=Catalog[cat] or {}
+ for _,item in ipairs(entries) do
+  local b=button(listing,item.Nome,UDim2.new(1,-6,0,52),UDim2.new())
+  b.TextXAlignment=Enum.TextXAlignment.Left
+  local pad=Instance.new("UIPadding"); pad.PaddingLeft=UDim.new(0,12); pad.Parent=b
+  b.MouseButton1Click:Connect(function()
+   pending=item; selection.Text="PRÉ-VISUALIZAÇÃO: "..item.Nome; preview(item)
+   confirm.Visible=true; cancel.Visible=true
+  end)
+ end
+ if #entries==0 then local l=Instance.new("TextLabel"); l.BackgroundTransparency=1; l.Size=UDim2.new(1,0,0,44); l.Text="Nenhum item cadastrado"; l.TextColor3=Color3.new(1,1,1); l.Parent=listing end
+end
+local function close()
+ if not active then return end; active=false
+ if gui then gui:Destroy(); gui=nil end
+ cam.CameraType=old.type or Enum.CameraType.Custom; cam.CameraSubject=old.subject
+ if old.cframe then tw(cam,.35,{CFrame=old.cframe,FieldOfView=old.fov or 70}) end
+ UIS.MouseBehavior=Enum.MouseBehavior.Default
+end
+local function open()
+ if active then return end; active=true
+ old={type=cam.CameraType,subject=cam.CameraSubject,cframe=cam.CFrame,fov=cam.FieldOfView}
+ gui=Instance.new("ScreenGui"); gui.Name="Armario3D_UI"; gui.IgnoreGuiInset=true; gui.ResetOnSpawn=false; gui.DisplayOrder=30; gui.Parent=plr:WaitForChild("PlayerGui")
+ local bg=Instance.new("Frame"); bg.Name="Fundo"; bg.Size=UDim2.fromScale(1,1); bg.BackgroundColor3=Color3.fromRGB(120,132,151); bg.BackgroundTransparency=.76; bg.BorderSizePixel=0; bg.Parent=gui
+ view=Instance.new("ViewportFrame"); view.BackgroundTransparency=1; view.Position=UDim2.new(.37,0,.06,0); view.Size=UDim2.new(.6,0,.88,0); view.Ambient=Color3.fromRGB(190,198,211); view.Parent=bg
+ world=Instance.new("WorldModel"); world.Parent=view
+ local left=Instance.new("Frame"); left.BackgroundTransparency=1; left.Position=UDim2.new(.035,0,.18,0); left.Size=UDim2.new(.29,0,.65,0); left.Parent=bg
+ home=Instance.new("Frame"); home.BackgroundTransparency=1; home.Size=UDim2.fromScale(1,1); home.Parent=left
+ local cats={{"Cabeca","CABEÇA","♧"},{"Superior","SUPERIOR","▣"},{"Inferior","INFERIOR","⌑"}}
+ for i,v in ipairs(cats) do local b=button(home,v[2].."\n"..v[3],UDim2.new(.9,0,0,116),UDim2.new(0,0,0,(i-1)*128)); b.MouseButton1Click:Connect(function() showCategory(v[1]) end) end
+ local panel=Instance.new("Frame"); panel.BackgroundTransparency=1; panel.Size=UDim2.fromScale(1,1); panel.Visible=false; panel.Parent=left
+ title=Instance.new("TextLabel"); title.BackgroundTransparency=1; title.Size=UDim2.new(1,0,0,36); title.TextColor3=Color3.new(1,1,1); title.Font=Enum.Font.GothamBold; title.TextSize=17; title.TextXAlignment=Enum.TextXAlignment.Left; title.Parent=panel
+ listing=Instance.new("ScrollingFrame"); listing.BackgroundTransparency=1; listing.BorderSizePixel=0; listing.Position=UDim2.new(0,0,0,42); listing.Size=UDim2.new(1,0,1,-48); listing.ScrollBarThickness=3; listing.AutomaticCanvasSize=Enum.AutomaticSize.Y; listing.CanvasSize=UDim2.new(); listing.Parent=panel
+ local layout=Instance.new("UIListLayout"); layout.Padding=UDim.new(0,8); layout.Parent=listing
+ back=button(left,"‹",UDim2.new(0,36,0,36),UDim2.new(0,-42,0,0)); back.Visible=false
+ back.MouseButton1Click:Connect(function() panel.Visible=false; home.Visible=true; back.Visible=false; category=nil; pending=nil; confirm.Visible=false; cancel.Visible=false; makeClone() end)
+ local x=button(bg,"×",UDim2.new(0,48,0,48),UDim2.new(1,-76,.12,0)); x.TextSize=28; x.MouseButton1Click:Connect(close)
+ local trash=button(bg,"▤",UDim2.new(0,48,0,48),UDim2.new(1,-76,.22,0)); trash.TextSize=22
+ trash.MouseButton1Click:Connect(function() Ask:FireServer("Remover",category or "Tudo"); pending=nil; makeClone() end)
+ selection=Instance.new("TextLabel"); selection.BackgroundTransparency=1; selection.Position=UDim2.new(.4,0,.88,0); selection.Size=UDim2.new(.5,0,0,26); selection.TextColor3=Color3.new(1,1,1); selection.Font=Enum.Font.Gotham; selection.TextSize=13; selection.Parent=bg
+ confirm=button(bg,"CONFIRMAR",UDim2.new(0,128,0,38),UDim2.new(.68,0,.93,0)); cancel=button(bg,"CANCELAR",UDim2.new(0,108,0,38),UDim2.new(.82,0,.93,0)); confirm.Visible=false; cancel.Visible=false
+ confirm.MouseButton1Click:Connect(function() if pending and category then Ask:FireServer("Equipar",category,pending.ID); pending=nil; confirm.Visible=false; cancel.Visible=false end end)
+ cancel.MouseButton1Click:Connect(function() pending=nil; selection.Text=""; confirm.Visible=false; cancel.Visible=false; makeClone() end)
+ toast=Instance.new("TextLabel"); toast.BackgroundTransparency=1; toast.Position=UDim2.new(.2,0,.035,0); toast.Size=UDim2.new(.6,0,0,28); toast.TextColor3=Color3.new(1,1,1); toast.Font=Enum.Font.GothamMedium; toast.TextSize=14; toast.TextTransparency=1; toast.Parent=bg
+ makeClone()
+ local ch=plr.Character; local head=ch and ch:FindFirstChild("Head")
+ if head then cam.CameraType=Enum.CameraType.Scriptable; tw(cam,.55,{CFrame=CFrame.new(head.Position+Vector3.new(0,1.2,8),head.Position),FieldOfView=48}) end
+ if UIS.TouchEnabled then left.Position=UDim2.new(.02,0,.2,0); left.Size=UDim2.new(.34,0,.6,0); view.Position=UDim2.new(.3,0,.08,0); view.Size=UDim2.new(.69,0,.82,0) end
+end
+Open.OnClientEvent:Connect(open)
+Reply.OnClientEvent:Connect(function(ok,msg) notify(ok,msg); if ok and active then makeClone() end end)
+plr.CharacterAdded:Connect(function() if active then task.wait(.5); makeClone() end end)
+]]></ProtectedString><bool name="Disabled">false</bool></Properties></Item></Item></Item></Item></roblox>
