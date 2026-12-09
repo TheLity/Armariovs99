@@ -1,0 +1,516 @@
+<?xml version='1.0' encoding='utf-8'?>
+<roblox version="4">
+  <External>null</External>
+  <External>null</External>
+  <Item class="Model" referent="RBX72209364">
+    <Properties>
+      <string name="Name">ARMARIO_3D</string>
+    </Properties>
+    <Item class="Folder" referent="RBX32648385">
+      <Properties>
+        <string name="Name">00 - LEIA PRIMEIRO</string>
+      </Properties>
+      <Item class="StringValue" referent="RBX12110600">
+        <Properties>
+          <string name="Name">INSTRUCOES</string>
+          <string name="Value">ARMARIO 3D - INSTALACAO
+
+1) Importe este modelo no Roblox Studio.
+2) Mova o conteudo das pastas numeradas para os servicos indicados:
+   - 01 - ReplicatedStorage: ArmarioConfig e ArmarioRemote -&gt; ReplicatedStorage
+   - 02 - ServerScriptService: ArmarioServer -&gt; ServerScriptService
+   - 03 - StarterPlayerScripts: ArmarioClient -&gt; StarterPlayer &gt; StarterPlayerScripts
+3) Crie uma Part no Workspace com o nome exato Armario.
+4) Insira um ProximityPrompt dentro da Part Armario.
+   Sugestao: ActionText = "Abrir", ObjectText = "Armario", HoldDuration = 0.
+5) Abra ArmarioConfig e substitua os IDs 0 pelos IDs reais dos itens.
+6) Teste usando Play. O menu so abre quando o jogador ativa o ProximityPrompt.
+
+IMPORTANTE SOBRE OS IDS:
+- CABECA: IDs de acessorios de cabeca (HatAccessory por padrao).
+- SUPERIOR: IDs de camisa classica (Shirt).
+- INFERIOR: IDs de calca classica (Pants).
+- IDs 0 sao marcadores; precisam ser substituidos.
+
+ESTRUTURA DE INSTALACAO:
+ARMARIO_3D
+  00 - LEIA PRIMEIRO (StringValue com estas instrucoes)
+  01 - ReplicatedStorage
+    ArmarioConfig (ModuleScript)
+    ArmarioRemote (RemoteEvent)
+  02 - ServerScriptService
+    ArmarioServer (Script)
+  03 - StarterPlayerScripts
+    ArmarioClient (LocalScript)
+  04 - Workspace
+    INSTRUCOES_ARMARIO (StringValue)
+
+As pastas numeradas sao apenas organizadores de instalacao. Mova os objetos para os servicos reais; nao deixe os scripts dentro do modelo no Workspace.
+</string>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="Folder" referent="RBX28337647">
+      <Properties>
+        <string name="Name">01 - ReplicatedStorage</string>
+      </Properties>
+      <Item class="ModuleScript" referent="RBX14381269">
+        <Properties>
+          <string name="Name">ArmarioConfig</string>
+          <ProtectedString name="Source">--[[
+    ARMARIO 3D - CONFIGURACAO
+    Edite os IDs abaixo. Use IDs de catalogo validos do Roblox.
+    CABECA aceita acessorios; SUPERIOR usa camisa classica; INFERIOR usa calca classica.
+]]
+
+local Config = {}
+
+Config.Categories = {
+    CABECA = {
+        Title = "CABEÇA",
+        Type = "Accessory",
+        Property = "HatAccessory",
+        Items = {
+            {Name = "Chapéu de exemplo", Id = 0},
+            {Name = "Boné de exemplo", Id = 0}
+        }
+    },
+
+    SUPERIOR = {
+        Title = "SUPERIOR",
+        Type = "Shirt",
+        Property = "Shirt",
+        Items = {
+            {Name = "Camiseta de exemplo", Id = 0},
+            {Name = "Uniforme de exemplo", Id = 0}
+        }
+    },
+
+    INFERIOR = {
+        Title = "INFERIOR",
+        Type = "Pants",
+        Property = "Pants",
+        Items = {
+            {Name = "Calça de exemplo", Id = 0},
+            {Name = "Calça cargo de exemplo", Id = 0}
+        }
+    }
+}
+
+return Config
+</ProtectedString>
+        </Properties>
+      </Item>
+      <Item class="RemoteEvent" referent="RBX12578536">
+        <Properties>
+          <string name="Name">ArmarioRemote</string>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="Folder" referent="RBX87141028">
+      <Properties>
+        <string name="Name">02 - ServerScriptService</string>
+      </Properties>
+      <Item class="Script" referent="RBX77268575">
+        <Properties>
+          <string name="Name">ArmarioServer</string>
+          <ProtectedString name="Source">-- ARMARIO 3D | Script do servidor
+-- Coloque em ServerScriptService.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage:WaitForChild("ArmarioConfig"))
+local Remote = ReplicatedStorage:WaitForChild("ArmarioRemote")
+
+local OriginalDescriptions = {}
+local AllowedAccessoryProperties = {
+    HatAccessory = true,
+    HairAccessory = true,
+    FaceAccessory = true,
+    NeckAccessory = true,
+    ShoulderAccessory = true,
+    FrontAccessory = true,
+    BackAccessory = true,
+    WaistAccessory = true
+}
+
+local function getHumanoid(player)
+    local character = player.Character
+    if not character then
+        return nil
+    end
+    return character:FindFirstChildOfClass("Humanoid")
+end
+
+local function saveOriginal(player)
+    local humanoid = getHumanoid(player)
+    if not humanoid then
+        return
+    end
+    if OriginalDescriptions[player] then
+        OriginalDescriptions[player]:Destroy()
+    end
+    local ok, description = pcall(function()
+        return humanoid:GetAppliedDescription()
+    end)
+    if ok and description then
+        OriginalDescriptions[player] = description:Clone()
+        description:Destroy()
+    end
+end
+
+local function applyItem(player, categoryName, itemIndex)
+    local category = Config.Categories[categoryName]
+    if not category then
+        return
+    end
+    if type(itemIndex) ~= "number" or itemIndex &lt; 1 or itemIndex &gt; #category.Items then
+        return
+    end
+
+    local item = category.Items[itemIndex]
+    local assetId = tonumber(item.Id)
+    if not assetId or assetId &lt;= 0 then
+        warn("[Armario3D] Configure um ID valido para: " .. tostring(item.Name))
+        return
+    end
+
+    local humanoid = getHumanoid(player)
+    if not humanoid then
+        return
+    end
+
+    local ok, description = pcall(function()
+        return humanoid:GetAppliedDescription()
+    end)
+    if not ok or not description then
+        return
+    end
+
+    local property = category.Property
+    local success = pcall(function()
+        if category.Type == "Shirt" then
+            description.Shirt = assetId
+        elseif category.Type == "Pants" then
+            description.Pants = assetId
+        elseif category.Type == "Accessory" and AllowedAccessoryProperties[property] then
+            local current = description[property] or ""
+            local idText = tostring(assetId)
+            local found = false
+            for existingId in string.gmatch(current, "[^,]+") do
+                if string.gsub(existingId, "%s", "") == idText then
+                    found = true
+                end
+            end
+            if not found then
+                if current == "" then
+                    description[property] = idText
+                else
+                    description[property] = current .. "," .. idText
+                end
+            end
+        end
+        humanoid:ApplyDescription(description)
+    end)
+
+    if not success then
+        warn("[Armario3D] Nao foi possivel aplicar o item: " .. tostring(item.Name))
+    end
+    description:Destroy()
+end
+
+Remote.OnServerEvent:Connect(function(player, action, categoryName, itemIndex)
+    if action == "Open" then
+        saveOriginal(player)
+    elseif action == "Apply" then
+        applyItem(player, categoryName, itemIndex)
+    elseif action == "Reset" then
+        local humanoid = getHumanoid(player)
+        local original = OriginalDescriptions[player]
+        if humanoid and original then
+            local restoreDescription = original:Clone()
+            pcall(function()
+                humanoid:ApplyDescription(restoreDescription)
+            end)
+            restoreDescription:Destroy()
+        end
+    end
+end)
+
+Players.PlayerRemoving:Connect(function(player)
+    if OriginalDescriptions[player] then
+        OriginalDescriptions[player]:Destroy()
+        OriginalDescriptions[player] = nil
+    end
+end)
+</ProtectedString>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="Folder" referent="RBX11824719">
+      <Properties>
+        <string name="Name">03 - StarterPlayerScripts</string>
+      </Properties>
+      <Item class="LocalScript" referent="RBX24185980">
+        <Properties>
+          <string name="Name">ArmarioClient</string>
+          <ProtectedString name="Source">-- ARMARIO 3D | Interface e camera
+-- Coloque em StarterPlayer &gt; StarterPlayerScripts.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ProximityPromptService = game:GetService("ProximityPromptService")
+local TweenService = game:GetService("TweenService")
+
+local player = Players.LocalPlayer
+local Config = require(ReplicatedStorage:WaitForChild("ArmarioConfig"))
+local Remote = ReplicatedStorage:WaitForChild("ArmarioRemote")
+local playerGui = player:WaitForChild("PlayerGui")
+
+local oldGui = playerGui:FindFirstChild("Armario3D_GUI")
+if oldGui then
+    oldGui:Destroy()
+end
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "Armario3D_GUI"
+gui.ResetOnSpawn = false
+gui.Enabled = false
+gui.Parent = playerGui
+
+local function make(className, properties, parent)
+    local object = Instance.new(className)
+    for property, value in pairs(properties) do
+        object[property] = value
+    end
+    object.Parent = parent
+    return object
+end
+
+local main = make("Frame", {
+    Name = "PainelPrincipal",
+    AnchorPoint = Vector2.new(0, 0.5),
+    Position = UDim2.new(0, 24, 0.5, 0),
+    Size = UDim2.new(0, 270, 0, 510),
+    BackgroundColor3 = Color3.fromRGB(35, 38, 45),
+    BackgroundTransparency = 0.16,
+    BorderSizePixel = 0
+}, gui)
+make("UICorner", {CornerRadius = UDim.new(0, 8)}, main)
+make("UIStroke", {Color = Color3.fromRGB(225, 230, 238), Transparency = 0.35, Thickness = 1}, main)
+
+make("TextLabel", {
+    Name = "Titulo",
+    Position = UDim2.new(0, 18, 0, 12),
+    Size = UDim2.new(1, -72, 0, 34),
+    BackgroundTransparency = 1,
+    Text = "PERSONALIZAÇÃO",
+    TextColor3 = Color3.fromRGB(255, 255, 255),
+    TextSize = 19,
+    Font = Enum.Font.GothamMedium,
+    TextXAlignment = Enum.TextXAlignment.Left
+}, main)
+
+local close = make("TextButton", {
+    Name = "Fechar",
+    Position = UDim2.new(1, -46, 0, 10),
+    Size = UDim2.new(0, 32, 0, 32),
+    BackgroundColor3 = Color3.fromRGB(210, 215, 223),
+    Text = "X",
+    TextColor3 = Color3.fromRGB(35, 38, 45),
+    TextSize = 19,
+    Font = Enum.Font.GothamBold,
+    BorderSizePixel = 0
+}, main)
+make("UICorner", {CornerRadius = UDim.new(0, 5)}, close)
+
+local categoriesFrame = make("Frame", {
+    Name = "Categorias",
+    Position = UDim2.new(0, 14, 0, 58),
+    Size = UDim2.new(1, -28, 0, 150),
+    BackgroundTransparency = 1
+}, main)
+make("UIListLayout", {Padding = UDim.new(0, 7), SortOrder = Enum.SortOrder.LayoutOrder}, categoriesFrame)
+
+local itemsTitle = make("TextLabel", {
+    Name = "TituloItens",
+    Position = UDim2.new(0, 16, 0, 220),
+    Size = UDim2.new(1, -32, 0, 26),
+    BackgroundTransparency = 1,
+    Text = "ITENS DISPONÍVEIS",
+    TextColor3 = Color3.fromRGB(220, 225, 233),
+    TextSize = 13,
+    Font = Enum.Font.GothamBold,
+    TextXAlignment = Enum.TextXAlignment.Left
+}, main)
+
+local itemsFrame = make("ScrollingFrame", {
+    Name = "ListaDeItens",
+    Position = UDim2.new(0, 14, 0, 250),
+    Size = UDim2.new(1, -28, 0, 190),
+    BackgroundColor3 = Color3.fromRGB(23, 26, 32),
+    BackgroundTransparency = 0.25,
+    BorderSizePixel = 0,
+    ScrollBarThickness = 4,
+    CanvasSize = UDim2.new(0, 0, 0, 0),
+    AutomaticCanvasSize = Enum.AutomaticSize.Y
+}, main)
+make("UICorner", {CornerRadius = UDim.new(0, 5)}, itemsFrame)
+make("UIListLayout", {Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder}, itemsFrame)
+make("UIPadding", {PaddingTop = UDim.new(0, 7), PaddingBottom = UDim.new(0, 7), PaddingLeft = UDim.new(0, 7), PaddingRight = UDim.new(0, 7)}, itemsFrame)
+
+local reset = make("TextButton", {
+    Name = "Restaurar",
+    Position = UDim2.new(0, 14, 1, -52),
+    Size = UDim2.new(1, -28, 0, 38),
+    BackgroundColor3 = Color3.fromRGB(205, 208, 214),
+    Text = "♲  RESTAURAR VISUAL ORIGINAL",
+    TextColor3 = Color3.fromRGB(35, 38, 45),
+    TextSize = 12,
+    Font = Enum.Font.GothamBold,
+    BorderSizePixel = 0
+}, main)
+make("UICorner", {CornerRadius = UDim.new(0, 5)}, reset)
+
+local selectedCategory = "CABECA"
+local camera = workspace.CurrentCamera
+local savedCamera = nil
+local opened = false
+
+local function clearItems()
+    for _, child in ipairs(itemsFrame:GetChildren()) do
+        if child:IsA("TextButton") then
+            child:Destroy()
+        end
+    end
+end
+
+local function showCategory(categoryName)
+    selectedCategory = categoryName
+    local category = Config.Categories[categoryName]
+    if not category then
+        return
+    end
+    itemsTitle.Text = category.Title
+    clearItems()
+    for index, item in ipairs(category.Items) do
+        local button = make("TextButton", {
+            Name = "Item_" .. tostring(index),
+            Size = UDim2.new(1, -2, 0, 42),
+            BackgroundColor3 = Color3.fromRGB(224, 227, 232),
+            Text = tostring(item.Name),
+            TextColor3 = Color3.fromRGB(42, 45, 52),
+            TextSize = 14,
+            Font = Enum.Font.GothamMedium,
+            BorderSizePixel = 0,
+            LayoutOrder = index
+        }, itemsFrame)
+        make("UICorner", {CornerRadius = UDim.new(0, 4)}, button)
+        button.MouseButton1Click:Connect(function()
+            Remote:FireServer("Apply", categoryName, index)
+        end)
+    end
+end
+
+for categoryName, category in pairs(Config.Categories) do
+    local button = make("TextButton", {
+        Name = "Categoria_" .. categoryName,
+        Size = UDim2.new(1, 0, 0, 44),
+        BackgroundColor3 = Color3.fromRGB(220, 224, 231),
+        Text = category.Title,
+        TextColor3 = Color3.fromRGB(40, 43, 50),
+        TextSize = 15,
+        Font = Enum.Font.GothamBold,
+        BorderSizePixel = 0,
+        LayoutOrder = categoryName == "CABECA" and 1 or (categoryName == "SUPERIOR" and 2 or 3)
+    }, categoriesFrame)
+    make("UICorner", {CornerRadius = UDim.new(0, 5)}, button)
+    button.MouseButton1Click:Connect(function()
+        showCategory(categoryName)
+    end)
+end
+
+local function openWardrobe()
+    if opened then
+        return
+    end
+    opened = true
+    camera = workspace.CurrentCamera
+    savedCamera = {
+        CameraType = camera.CameraType,
+        CameraSubject = camera.CameraSubject,
+        CFrame = camera.CFrame,
+        FieldOfView = camera.FieldOfView
+    }
+    local character = player.Character
+    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+    local root = character and character:FindFirstChild("HumanoidRootPart")
+    if humanoid and root then
+        camera.CameraType = Enum.CameraType.Scriptable
+        local focus = root.Position + Vector3.new(0, 1.4, 0)
+        local cameraPosition = root.Position + root.CFrame.LookVector * 8 + Vector3.new(0, 1.5, 0)
+        camera.CFrame = CFrame.new(cameraPosition, focus)
+        camera.FieldOfView = 45
+    end
+    Remote:FireServer("Open")
+    showCategory("CABECA")
+    gui.Enabled = true
+    main.Position = UDim2.new(0, -290, 0.5, 0)
+    TweenService:Create(main, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+        Position = UDim2.new(0, 24, 0.5, 0)
+    }):Play()
+end
+
+local function closeWardrobe()
+    if not opened then
+        return
+    end
+    opened = false
+    gui.Enabled = false
+    if savedCamera and camera then
+        camera.CameraType = savedCamera.CameraType
+        camera.CameraSubject = savedCamera.CameraSubject
+        camera.CFrame = savedCamera.CFrame
+        camera.FieldOfView = savedCamera.FieldOfView
+    end
+    savedCamera = nil
+end
+
+close.MouseButton1Click:Connect(closeWardrobe)
+reset.MouseButton1Click:Connect(function()
+    Remote:FireServer("Reset")
+end)
+
+ProximityPromptService.PromptTriggered:Connect(function(prompt, triggeringPlayer)
+    if triggeringPlayer and triggeringPlayer ~= player then
+        return
+    end
+    local parent = prompt.Parent
+    if parent and (parent.Name == "Armario" or parent:FindFirstAncestor("Armario")) then
+        openWardrobe()
+    end
+end)
+
+player.CharacterAdded:Connect(function()
+    if opened then
+        closeWardrobe()
+    end
+end)
+</ProtectedString>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="Folder" referent="RBX19195195">
+      <Properties>
+        <string name="Name">04 - Workspace</string>
+      </Properties>
+      <Item class="StringValue" referent="RBX90527879">
+        <Properties>
+          <string name="Name">INSTRUCOES_ARMARIO</string>
+          <string name="Value">Crie no Workspace uma Part chamada Armario e coloque um ProximityPrompt dentro dela.</string>
+        </Properties>
+      </Item>
+    </Item>
+  </Item>
+</roblox>
