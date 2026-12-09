@@ -1,0 +1,607 @@
+<?xml version='1.0' encoding='utf-8'?>
+<roblox version="4">
+  <Item class="Folder" referent="RBX0">
+    <Properties>
+      <string name="Name">ARMARIO_3D_INTERFACE_3D</string>
+    </Properties>
+    <Item class="Folder" referent="RBX1">
+      <Properties>
+        <string name="Name">00 - LEIA PRIMEIRO</string>
+      </Properties>
+      <Item class="StringValue" referent="RBX2">
+        <Properties>
+          <string name="Name">INSTRUCOES</string>
+          <string name="Value">INSTALACAO DO ARMARIO 3D
+
+1) Importe este modelo no Roblox Studio.
+2) Mova o conteudo de '01 - ReplicatedStorage' para o servico ReplicatedStorage.
+3) Mova o conteudo de '02 - ServerScriptService' para ServerScriptService.
+4) Mova o conteudo de '03 - StarterPlayerScripts' para StarterPlayer &gt; StarterPlayerScripts.
+5) No Workspace, crie uma Part chamada Armario.
+6) Coloque um ProximityPrompt dentro da Part. ActionText = Abrir; ObjectText = Armario; HoldDuration = 0.
+7) Edite os IDs em ReplicatedStorage &gt; Armario3D &gt; Config.
+
+IMPORTANTE:
+- CABECA usa IDs de acessorios de cabeca e adiciona ao campo HatAccessory.
+- SUPERIOR usa IDs de camisas classicas (Shirt).
+- INFERIOR usa IDs de calcas classicas (Pants).
+- IDs 0 sao exemplos vazios; troque por IDs validos.
+- A interface e um BillboardGui no mundo 3D e a camera foca o personagem.
+- Teste no Roblox Studio com Play. Este pacote nao foi executado num servidor Roblox nesta etapa.
+</string>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="Folder" referent="RBX3">
+      <Properties>
+        <string name="Name">01 - ReplicatedStorage</string>
+      </Properties>
+      <Item class="Folder" referent="RBX4">
+        <Properties>
+          <string name="Name">Armario3D</string>
+        </Properties>
+        <Item class="ModuleScript" referent="RBX5">
+          <Properties>
+            <string name="Name">Config</string>
+            <ProtectedString name="Source">--[[
+    ARMARIO 3D - CONFIGURACAO
+    Edite os nomes e IDs nesta tabela.
+    CABECA: acessorios de cabeca (chapeus, cabelos etc.)
+    SUPERIOR: camisas classicas (Shirt)
+    INFERIOR: calcas classicas (Pants)
+
+    IDs 0 sao exemplos vazios. Substitua pelos IDs reais do catalogo.
+]]
+
+local Config = {}
+
+Config.PromptPartName = "Armario"
+Config.PromptName = "ProximityPrompt"
+
+Config.Categories = {
+    CABECA = {
+        Title = "CABEÇA",
+        Items = {
+            {Name = "Chapéu de exemplo", Id = 0}
+        }
+    },
+
+    SUPERIOR = {
+        Title = "SUPERIOR",
+        Items = {
+            {Name = "Camisa de exemplo", Id = 0}
+        }
+    },
+
+    INFERIOR = {
+        Title = "INFERIOR",
+        Items = {
+            {Name = "Calça de exemplo", Id = 0}
+        }
+    }
+}
+
+return Config
+</ProtectedString>
+            <bool name="Disabled">false</bool>
+          </Properties>
+        </Item>
+        <Item class="RemoteEvent" referent="RBX6">
+          <Properties>
+            <string name="Name">Remote</string>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+    <Item class="Folder" referent="RBX7">
+      <Properties>
+        <string name="Name">02 - ServerScriptService</string>
+      </Properties>
+      <Item class="Script" referent="RBX8">
+        <Properties>
+          <string name="Name">Armario3DServer</string>
+          <ProtectedString name="Source">-- ARMARIO 3D - SERVIDOR
+-- Coloque este Script em ServerScriptService.
+-- Toda aplicacao de roupa e validada no servidor.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local package = ReplicatedStorage:WaitForChild("Armario3D")
+local Config = require(package:WaitForChild("Config"))
+local Remote = package:WaitForChild("Remote")
+
+local originalDescriptions = {}
+
+local function getHumanoid(player)
+    local character = player.Character
+    if not character then
+        return nil
+    end
+    return character:FindFirstChildOfClass("Humanoid")
+end
+
+local function saveOriginal(player)
+    local humanoid = getHumanoid(player)
+    if not humanoid then
+        return
+    end
+
+    local success, description = pcall(function()
+        return humanoid:GetAppliedDescription()
+    end)
+
+    if success and description then
+        originalDescriptions[player.UserId] = description
+    end
+end
+
+local function findItem(categoryName, itemId)
+    local category = Config.Categories[categoryName]
+    if not category then
+        return nil
+    end
+
+    for _, item in ipairs(category.Items) do
+        if tonumber(item.Id) == tonumber(itemId) and tonumber(item.Id) and tonumber(item.Id) &gt; 0 then
+            return item
+        end
+    end
+
+    return nil
+end
+
+local function applyItem(player, categoryName, itemId)
+    local item = findItem(categoryName, itemId)
+    if not item then
+        return
+    end
+
+    local humanoid = getHumanoid(player)
+    if not humanoid then
+        return
+    end
+
+    local success, description = pcall(function()
+        return humanoid:GetAppliedDescription()
+    end)
+
+    if not success or not description then
+        return
+    end
+
+    local id = tonumber(item.Id)
+    if categoryName == "SUPERIOR" then
+        description.Shirt = id
+    elseif categoryName == "INFERIOR" then
+        description.Pants = id
+    elseif categoryName == "CABECA" then
+        -- HatAccessory aceita uma lista de IDs separados por virgula.
+        local current = description.HatAccessory
+        if current == nil or current == "" then
+            description.HatAccessory = tostring(id)
+        else
+            local found = false
+            for token in string.gmatch(current, "[^,]+") do
+                if tonumber(token) == id then
+                    found = true
+                end
+            end
+            if not found then
+                description.HatAccessory = current .. "," .. tostring(id)
+            end
+        end
+    end
+
+    pcall(function()
+        humanoid:ApplyDescription(description)
+    end)
+end
+
+local function restorePlayer(player)
+    local humanoid = getHumanoid(player)
+    local original = originalDescriptions[player.UserId]
+    if humanoid and original then
+        pcall(function()
+            humanoid:ApplyDescription(original)
+        end)
+    end
+end
+
+Remote.OnServerEvent:Connect(function(player, action, categoryName, itemId)
+    if action == "Apply" then
+        applyItem(player, categoryName, itemId)
+    elseif action == "Restore" then
+        restorePlayer(player)
+    end
+end)
+
+Players.PlayerAdded:Connect(function(player)
+    player.CharacterAdded:Connect(function()
+        wait(1)
+        saveOriginal(player)
+    end)
+end)
+
+for _, player in ipairs(Players:GetPlayers()) do
+    if player.Character then
+        saveOriginal(player)
+    end
+    player.CharacterAdded:Connect(function()
+        wait(1)
+        saveOriginal(player)
+    end)
+end
+
+Players.PlayerRemoving:Connect(function(player)
+    originalDescriptions[player.UserId] = nil
+end)
+</ProtectedString>
+          <bool name="Disabled">false</bool>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="Folder" referent="RBX9">
+      <Properties>
+        <string name="Name">03 - StarterPlayerScripts</string>
+      </Properties>
+      <Item class="LocalScript" referent="RBX10">
+        <Properties>
+          <string name="Name">Armario3DClient</string>
+          <ProtectedString name="Source">-- ARMARIO 3D - CLIENTE
+-- Coloque este LocalScript em StarterPlayer &gt; StarterPlayerScripts.
+-- A interface e um BillboardGui no mundo 3D, nao um ScreenGui fixo.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+
+local player = Players.LocalPlayer
+local package = ReplicatedStorage:WaitForChild("Armario3D")
+local Config = require(package:WaitForChild("Config"))
+local Remote = package:WaitForChild("Remote")
+
+local camera = workspace.CurrentCamera
+local opened = false
+local anchor = nil
+local billboard = nil
+local renderConnection = nil
+local oldCameraType = nil
+local oldCameraSubject = nil
+local oldCameraCFrame = nil
+local oldCameraFOV = nil
+
+local COLORS = {
+    panel = Color3.fromRGB(225, 232, 242),
+    white = Color3.fromRGB(245, 248, 255),
+    muted = Color3.fromRGB(195, 205, 220),
+    accent = Color3.fromRGB(255, 255, 255)
+}
+
+local function create(className, properties, parent)
+    local object = Instance.new(className)
+    for key, value in pairs(properties) do
+        object[key] = value
+    end
+    object.Parent = parent
+    return object
+end
+
+local function addStroke(parent, transparency)
+    return create("UIStroke", {
+        Color = COLORS.white,
+        Thickness = 1.4,
+        Transparency = transparency or 0.25
+    }, parent)
+end
+
+local function makeButton(parent, text, size, position, textSize)
+    local button = create("TextButton", {
+        Name = "Button",
+        Size = size,
+        Position = position,
+        BackgroundColor3 = COLORS.panel,
+        BackgroundTransparency = 0.84,
+        BorderSizePixel = 0,
+        Text = text,
+        TextColor3 = COLORS.white,
+        TextSize = textSize or 18,
+        Font = Enum.Font.GothamMedium,
+        AutoButtonColor = true
+    }, parent)
+    addStroke(button, 0.18)
+    create("UICorner", {CornerRadius = UDim.new(0, 5)}, button)
+    return button
+end
+
+local function clearItems(container)
+    for _, child in ipairs(container:GetChildren()) do
+        if child:IsA("TextButton") then
+            child:Destroy()
+        end
+    end
+end
+
+local function buildInterface()
+    local character = player.Character
+    local root = character and character:FindFirstChild("HumanoidRootPart")
+    if not root then
+        return false
+    end
+
+    anchor = create("Part", {
+        Name = "Armario3D_LocalAnchor",
+        Size = Vector3.new(0.2, 0.2, 0.2),
+        Transparency = 1,
+        Anchored = true,
+        CanCollide = false,
+        CanTouch = false,
+        CanQuery = false
+    }, workspace)
+
+    billboard = create("BillboardGui", {
+        Name = "Armario3D_WorldInterface",
+        Adornee = anchor,
+        AlwaysOnTop = true,
+        LightInfluence = 0,
+        MaxDistance = 80,
+        Size = UDim2.new(0, 330, 0, 480),
+        StudsOffset = Vector3.new(0, 0, 0)
+    }, player:WaitForChild("PlayerGui"))
+
+    local rootFrame = create("Frame", {
+        Name = "Painel",
+        Size = UDim2.new(1, 0, 1, 0),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0
+    }, billboard)
+
+    local title = create("TextLabel", {
+        Name = "Titulo",
+        Size = UDim2.new(1, -56, 0, 34),
+        Position = UDim2.new(0, 0, 0, 0),
+        BackgroundTransparency = 1,
+        Text = "PERSONALIZAÇÃO",
+        TextColor3 = COLORS.white,
+        TextSize = 20,
+        Font = Enum.Font.GothamBold,
+        TextXAlignment = Enum.TextXAlignment.Left
+    }, rootFrame)
+
+    local close = makeButton(rootFrame, "×", UDim2.new(0, 34, 0, 34), UDim2.new(1, -34, 0, 0), 26)
+    close.Name = "Fechar"
+
+    local restore = makeButton(rootFrame, "♲", UDim2.new(0, 34, 0, 34), UDim2.new(1, -34, 0, 42), 22)
+    restore.Name = "Restaurar"
+
+    local categoriesFrame = create("Frame", {
+        Name = "Categorias",
+        Size = UDim2.new(1, -48, 0, 168),
+        Position = UDim2.new(0, 0, 0, 48),
+        BackgroundTransparency = 1
+    }, rootFrame)
+
+    local categoryNames = {"CABECA", "SUPERIOR", "INFERIOR"}
+    local categoryButtons = {}
+
+    for index, key in ipairs(categoryNames) do
+        local category = Config.Categories[key]
+        local button = makeButton(
+            categoriesFrame,
+            category and category.Title or key,
+            UDim2.new(1, 0, 0, 48),
+            UDim2.new(0, 0, 0, (index - 1) * 56),
+            18
+        )
+        button.Name = key
+        categoryButtons[key] = button
+    end
+
+    local listTitle = create("TextLabel", {
+        Name = "CategoriaSelecionada",
+        Size = UDim2.new(1, -48, 0, 28),
+        Position = UDim2.new(0, 0, 0, 226),
+        BackgroundTransparency = 1,
+        Text = "SELECIONE UMA CATEGORIA",
+        TextColor3 = COLORS.white,
+        TextSize = 15,
+        Font = Enum.Font.GothamBold,
+        TextXAlignment = Enum.TextXAlignment.Left
+    }, rootFrame)
+
+    local itemList = create("ScrollingFrame", {
+        Name = "ListaDeItens",
+        Size = UDim2.new(1, -48, 0, 208),
+        Position = UDim2.new(0, 0, 0, 260),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        ScrollBarThickness = 3,
+        ScrollBarImageColor3 = COLORS.white,
+        CanvasSize = UDim2.new(0, 0, 0, 0),
+        AutomaticCanvasSize = Enum.AutomaticSize.Y
+    }, rootFrame)
+
+    create("UIListLayout", {
+        Padding = UDim.new(0, 8),
+        SortOrder = Enum.SortOrder.LayoutOrder
+    }, itemList)
+
+    local function showCategory(key)
+        local category = Config.Categories[key]
+        if not category then
+            return
+        end
+
+        listTitle.Text = category.Title
+        clearItems(itemList)
+
+        for index, item in ipairs(category.Items) do
+            local itemButton = makeButton(
+                itemList,
+                tostring(item.Name),
+                UDim2.new(1, -8, 0, 54),
+                UDim2.new(0, 0, 0, 0),
+                16
+            )
+            itemButton.LayoutOrder = index
+            itemButton.MouseButton1Click:Connect(function()
+                local id = tonumber(item.Id)
+                if id and id &gt; 0 then
+                    Remote:FireServer("Apply", key, id)
+                else
+                    listTitle.Text = "EDITE O ID: " .. tostring(item.Name)
+                end
+            end)
+        end
+    end
+
+    for key, button in pairs(categoryButtons) do
+        button.MouseButton1Click:Connect(function()
+            showCategory(key)
+        end)
+    end
+
+    close.MouseButton1Click:Connect(function()
+        if opened then
+            -- Encerramento e restauracao da camera.
+            opened = false
+        end
+    end)
+
+    restore.MouseButton1Click:Connect(function()
+        Remote:FireServer("Restore")
+    end)
+
+    showCategory("CABECA")
+    return true
+end
+
+local function closeInterface()
+    if renderConnection then
+        renderConnection:Disconnect()
+        renderConnection = nil
+    end
+
+    if billboard then
+        billboard:Destroy()
+        billboard = nil
+    end
+
+    if anchor then
+        anchor:Destroy()
+        anchor = nil
+    end
+
+    camera.CameraType = oldCameraType or Enum.CameraType.Custom
+    if oldCameraSubject then
+        camera.CameraSubject = oldCameraSubject
+    end
+    if oldCameraCFrame then
+        camera.CFrame = oldCameraCFrame
+    end
+    if oldCameraFOV then
+        camera.FieldOfView = oldCameraFOV
+    end
+end
+
+local function openInterface()
+    if opened then
+        return
+    end
+
+    local character = player.Character
+    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+    local root = character and character:FindFirstChild("HumanoidRootPart")
+    if not humanoid or not root then
+        return
+    end
+
+    oldCameraType = camera.CameraType
+    oldCameraSubject = camera.CameraSubject
+    oldCameraCFrame = camera.CFrame
+    oldCameraFOV = camera.FieldOfView
+
+    camera.CameraType = Enum.CameraType.Scriptable
+    camera.FieldOfView = 45
+
+    local front = root.CFrame.LookVector
+    local focus = root.Position + Vector3.new(0, 1.6, 0)
+    local cameraPosition = root.Position + front * 10 + Vector3.new(0, 2.1, 0)
+    camera.CFrame = CFrame.new(cameraPosition, focus)
+
+    if not buildInterface() then
+        closeInterface()
+        return
+    end
+
+    opened = true
+
+    renderConnection = RunService.RenderStepped:Connect(function()
+        local currentCharacter = player.Character
+        local currentRoot = currentCharacter and currentCharacter:FindFirstChild("HumanoidRootPart")
+        if not currentRoot or not anchor then
+            return
+        end
+
+        local right = camera.CFrame.RightVector
+        anchor.CFrame = CFrame.new(
+            currentRoot.Position - right * 4.2 + Vector3.new(0, 2.25, 0)
+        )
+    end)
+
+    -- O botao X altera opened; a verificacao fecha sem precisar de um ScreenGui.
+    spawn(function()
+        while opened do
+            wait(0.1)
+            if billboard then
+                local panel = billboard:FindFirstChild("Painel")
+                local closeButton = panel and panel:FindFirstChild("Fechar")
+                if closeButton and closeButton:GetAttribute("Clicked") then
+                    break
+                end
+            end
+        end
+    end)
+end
+
+-- O X precisa fechar de forma imediata; conectamos o evento por um observador simples.
+local function bindPrompt()
+    local part = workspace:WaitForChild(Config.PromptPartName)
+    local prompt = part:WaitForChild(Config.PromptName)
+
+    prompt.Triggered:Connect(function()
+        if opened then
+            opened = false
+            closeInterface()
+        else
+            openInterface()
+        end
+    end)
+end
+
+-- O botao X tambem fecha ao ser clicado.
+local originalBuildInterface = buildInterface
+buildInterface = function()
+    local result = originalBuildInterface()
+    if result and billboard then
+        local panel = billboard:FindFirstChild("Painel")
+        local closeButton = panel and panel:FindFirstChild("Fechar")
+        if closeButton then
+            closeButton.MouseButton1Click:Connect(function()
+                opened = false
+                closeInterface()
+            end)
+        end
+    end
+    return result
+end
+
+bindPrompt()
+</ProtectedString>
+          <bool name="Disabled">false</bool>
+        </Properties>
+      </Item>
+    </Item>
+  </Item>
+</roblox>
